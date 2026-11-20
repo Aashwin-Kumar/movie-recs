@@ -1,0 +1,219 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight, Calendar, Flame, Gem, Sparkles } from "lucide-react";
+import { DiscoveryApp } from "@/components/DiscoveryApp";
+import { CURATED_GUIDE_LINKS, buildCanonicalUrl } from "@/lib/site";
+import { fetchBackdropMovies } from "@/lib/tmdb";
+
+export const metadata: Metadata = {
+  title: "Movie Suggestions & Movie Recommendations | Movie Recs",
+  description:
+    "Need a movie to watch? Get free movie suggestions and personalised recommendations based on your mood, genres and movie-night preferences. No signup required.",
+  alternates: {
+    canonical: buildCanonicalUrl("/"),
+  },
+};
+
+const GUIDE_CARD_STYLES: Record<
+  string,
+  {
+    color: string;
+    badge: string;
+    icon: typeof Sparkles;
+    tags: string[];
+  }
+> = {
+  "/mood-movie-recommendations": {
+    color: "#D0FF00",
+    badge: "5 Mood Lists",
+    icon: Sparkles,
+    tags: ["Funny", "Feel-good", "Mind-bending", "Suspenseful"],
+  },
+  "/hidden-gem-movies": {
+    color: "#00BCC8",
+    badge: "Under the Radar",
+    icon: Gem,
+    tags: ["Indie Standouts", "World Cinema", "Sleeper Hits"],
+  },
+  "/recent-movie-recommendations": {
+    color: "#FFD400",
+    badge: "2020s Picks",
+    icon: Calendar,
+    tags: ["Modern Hits", "Sci-Fi", "Acclaimed Dramas"],
+  },
+  "/action-movie-recommendations": {
+    color: "#FF5C8D",
+    badge: "High-Octane",
+    icon: Flame,
+    tags: ["Thrillers", "Heists", "Martial Arts"],
+  },
+};
+
+export default async function HomePage() {
+  const initialBackdrops = await fetchBackdropMovies();
+
+  const webAppSchema = {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: "Movie Recs",
+    url: buildCanonicalUrl("/"),
+    applicationCategory: "EntertainmentApplication",
+    operatingSystem: "Any",
+    description:
+      "Get personalised movie suggestions based on your mood, viewing occasion, favourite genres, and discovery preferences.",
+  };
+
+  const seoGuideSection = (
+    <section
+      aria-labelledby="guide-heading"
+      className="mt-8 pt-2 sm:mt-14 sm:pt-4"
+    >
+      <div className="max-w-2xl">
+        <span className="inline-block rounded-full border-2 border-[#111111] bg-[#00BCC8] px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[#111111]">
+          How It Works
+        </span>
+        <h2
+          id="guide-heading"
+          className="mt-3 text-balance font-display text-xl uppercase leading-[1.2] text-[#111111] sm:text-3xl sm:leading-tight"
+        >
+          What Movie Should I Watch Tonight?
+        </h2>
+        <p className="mt-3 text-sm font-medium leading-6 text-[#33363F] sm:text-base sm:leading-relaxed">
+          Skip endless streaming rows. Movie Recs gives you tailored movie
+          suggestions in seconds based on your mood, who you&apos;re watching
+          with, and whether you want popular hits or hidden gems.
+        </p>
+      </div>
+
+      <div className="mt-6 grid gap-3.5 sm:mt-7 sm:grid-cols-3 sm:gap-4">
+        <div className="nb-card rounded-2xl p-5">
+          <span className="inline-block rounded-lg border-2 border-[#111111] bg-[#00BCC8] px-2.5 py-0.5 text-xs font-extrabold text-[#111111]">
+            01
+          </span>
+          <h3 className="mt-3 font-display text-base uppercase leading-snug text-[#111111]">
+            Mood-first film recommendations
+          </h3>
+          <p className="mt-1.5 text-xs font-medium leading-relaxed text-[#4B4F58]">
+            Choose from twelve viewing moods and optionally refine by language,
+            runtime, or release era without filling out a long quiz.
+          </p>
+        </div>
+
+        <div className="nb-card rounded-2xl p-5">
+          <span className="inline-block rounded-lg border-2 border-[#111111] bg-[#D0FF00] px-2.5 py-0.5 text-xs font-extrabold text-[#111111]">
+            02
+          </span>
+          <h3 className="mt-3 font-display text-base uppercase leading-snug text-[#111111]">
+            Three focused picks, not a wall of posters
+          </h3>
+          <p className="mt-1.5 text-xs font-medium leading-relaxed text-[#4B4F58]">
+            Every film recommendation set highlights one top pick and two strong
+            alternatives with clear match explanations and trailers.
+          </p>
+        </div>
+
+        <div className="nb-card rounded-2xl p-5">
+          <span className="inline-block rounded-lg border-2 border-[#111111] bg-[#FFD400] px-2.5 py-0.5 text-xs font-extrabold text-[#111111]">
+            03
+          </span>
+          <h3 className="mt-3 font-display text-base uppercase leading-snug text-[#111111]">
+            Learns your exclusions locally
+          </h3>
+          <p className="mt-1.5 text-xs font-medium leading-relaxed text-[#4B4F58]">
+            Mark movies as already watched or not interested, save a quick
+            watchlist, or tap More Like This — all saved in your browser with no
+            sign-up required.
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-12">
+        <h2 className="font-display text-xl uppercase text-[#111111] sm:text-2xl">
+          Browse Curated Movie Recs
+        </h2>
+        <p className="mt-1 text-sm font-medium text-[#4B4F58]">
+          Explore hand-picked lists if you want us to recommend a movie by vibe,
+          era, or genre right away.
+        </p>
+
+        <div className="mt-5 grid items-stretch gap-5 sm:grid-cols-2">
+          {CURATED_GUIDE_LINKS.map((guide) => {
+            const style =
+              GUIDE_CARD_STYLES[guide.href] ??
+              GUIDE_CARD_STYLES["/mood-movie-recommendations"];
+            const Icon = style.icon;
+            return (
+              <div key={guide.href} className="relative flex h-full flex-col pt-3">
+                <div
+                  aria-hidden="true"
+                  className="absolute left-4 top-0 h-4 w-24 rounded-t-lg border-[2.5px] border-b-0 border-[#111111]"
+                  style={{ backgroundColor: style.color }}
+                />
+                <Link
+                  href={guide.href}
+                  className="nb-card nb-interactive group flex flex-1 flex-col justify-between rounded-2xl p-5"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-xl border-2 border-[#111111] text-[#111111]"
+                        style={{ backgroundColor: style.color }}
+                      >
+                        <Icon className="h-5 w-5 stroke-[2.5]" aria-hidden="true" />
+                      </span>
+                      <span className="rounded-full border-2 border-[#111111] bg-[#FAFBF7] px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-[#111111]">
+                        {style.badge}
+                      </span>
+                    </div>
+
+                    <h3 className="mt-4 font-display text-xl uppercase leading-snug text-[#111111]">
+                      {guide.title}
+                    </h3>
+
+                    <p className="mt-2 text-xs font-medium leading-relaxed text-[#4B4F58] sm:text-sm">
+                      {guide.description}
+                    </p>
+
+                    <div className="mt-3.5 flex flex-wrap gap-1.5">
+                      {style.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-md border border-[#111111] bg-[#FAFBF7] px-2 py-0.5 text-[11px] font-bold text-[#111111]"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex items-center justify-between border-t-2 border-dashed border-[#111111]/15 pt-3.5">
+                    <span className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#111111] bg-[#D0FF00] px-3.5 py-1.5 text-xs font-extrabold text-[#111111] transition group-hover:bg-[#111111] group-hover:text-[#D0FF00]">
+                      Explore Picks
+                      <ArrowRight
+                        className="h-3.5 w-3.5 transition group-hover:translate-x-0.5"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </div>
+                </Link>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(webAppSchema) }}
+      />
+      <DiscoveryApp
+        initialBackdrops={initialBackdrops}
+        belowContent={seoGuideSection}
+      />
+    </>
+  );
+}

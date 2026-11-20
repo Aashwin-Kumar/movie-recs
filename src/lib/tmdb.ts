@@ -1,0 +1,1023 @@
+import type {
+  BackdropMovie,
+  MovieRecord,
+  RecommendationRequest,
+  RetrievalCursorState,
+  ServerAppliedFilters,
+  WatchProvider,
+} from "../types/movie.ts";
+import {
+  ENGINE_FEATURE_FLAGS,
+  FAMILY_CERTIFICATION_BY_REGION,
+} from "./engineConfig.ts";
+import {
+  GENRE_MAP,
+  GENRE_NAME_TO_ID,
+  getMoodById,
+} from "./taxonomy.ts";
+
+const TMDB_BASE_URL = "https://api.themoviedb.org/3";
+const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p";
+
+const DISCOVER_REVALIDATE_SEC = 3600; // 1 hour in Next.js Data Cache
+const DETAIL_REVALIDATE_SEC = 86400; // 24 hours in Next.js Data Cache
+const BACKDROP_REVALIDATE_SEC = 64800; // 18 hours in Next.js Data Cache
+
+const WARM_DISCOVER_TTL_MS = 15 * 60 * 1000;
+const WARM_DETAIL_TTL_MS = 60 * 60 * 1000;
+const WARM_BACKDROP_TTL_MS = 18 * 60 * 60 * 1000;
+
+interface CacheEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+interface DiscoverPagePayload {
+  movies: MovieRecord[];
+  totalPages: number;
+}
+
+interface EnrichedDetail {
+  runtime: number | null;
+  trailerUrl: string | null;
+  watchProviders: WatchProvider[];
+  watchLink: string | null;
+  collectionId: number | null;
+  keywords: string[];
+  certification: string | null;
+}
+
+// Best-effort warm-instance caches & in-flight deduplication only.
+// Durable cross-request caching on Vercel relies on Next.js 15's explicit
+// `cache: "force-cache"` + `next: { revalidate }` Data Cache layer.
+const discoverCache = new Map<string, CacheEntry<DiscoverPagePayload>>();
+const detailCache = new Map<string, CacheEntry<EnrichedDetail>>();
+const relatedCache = new Map<number, CacheEntry<MovieRecord[]>>();
+const moreLikeCache = new Map<number, CacheEntry<MovieRecord[]>>();
+let backdropCache: CacheEntry<BackdropMovie[]> | null = null;
+const inFlightRequests = new Map<string, Promise<unknown>>();
+
+// Circuit breaker for TMDB 429 rate-limit responses (respects Retry-After)
+let tmdbCircuitOpenUntil = 0;
+
+export const FALLBACK_BACKDROPS: BackdropMovie[] = [
+  {
+    id: 438631,
+    title: "Dune",
+    releaseYear: 2021,
+    backdropUrl: `${TMDB_IMAGE_BASE}/w1280/qVgZu5BTx6pu4owCvVOm4zjTfOi.jpg`,
+    posterUrl: null,
+    label: "Popular",
+  },
+  {
+    id: 324857,
+    title: "Spider-Man: Into the Spider-Verse",
+    releaseYear: 2018,
+    backdropUrl: `${TMDB_IMAGE_BASE}/w1280/1ntePsIqeklfmrQJqZPncCydsqY.jpg`,
+    posterUrl: null,
+    label: "Popular",
+  },
+  {
+    id: 335984,
+    title: "Blade Runner 2049",
+    releaseYear: 2017,
+    backdropUrl: `${TMDB_IMAGE_BASE}/w1280/gNdLJU9TxrpGx4dkZidjys3fyy0.jpg`,
+    posterUrl: null,
+    label: "Popular",
+  },
+  {
+    id: 27205,
+    title: "Inception",
+    releaseYear: 2010,
+    backdropUrl: `${TMDB_IMAGE_BASE}/w1280/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg`,
+    posterUrl: null,
+    label: "Popular",
+  },
+  {
+    id: 120467,
+    title: "The Grand Budapest Hotel",
+    releaseYear: 2014,
+    backdropUrl: `${TMDB_IMAGE_BASE}/w1280/jK65srQczOKTpW62wPxwwKztGgE.jpg`,
+    posterUrl: null,
+    label: "Popular",
+  },
+  {
+    id: 76341,
+    title: "Mad Max: Fury Road",
+    releaseYear: 2015,
+    backdropUrl: `${TMDB_IMAGE_BASE}/w1280/gqrnQA6Xppdl8vIb2eJc58VC1tW.jpg`,
+    posterUrl: null,
+    label: "Popular",
+  },
+  {
+    id: 157336,
+    title: "Interstellar",
+    releaseYear: 2014,
+    backdropUrl: `${TMDB_IMAGE_BASE}/w1280/8sNiAPPYU14PUepFNeSNGUTiHW.jpg`,
+    posterUrl: null,
+    label: "Popular",
+  },
+  {
+    id: 545611,
+    title: "Everything Everywhere All at Once",
+    releaseYear: 2022,
+    backdropUrl: `${TMDB_IMAGE_BASE}/w1280/fIwiFha3WPu5nHkBeMQ4GzEk0Hv.jpg`,
+    posterUrl: null,
+    label: "Popular",
+  },
+];
+
+interface TmdbDiscoverMovie {
+  id: number;
+  title?: string;
+  release_date?: string;
+  genre_ids?: number[];
+  original_language?: string;
+  overview?: string;
+  poster_path?: string | null;
+  backdrop_path?: string | null;
+  vote_average?: number;
+  vote_count?: number;
+  popularity?: number;
+}
+
+interface TmdbDiscoverResponse {
+  results?: TmdbDiscoverMovie[];
+  total_pages?: number;
+}
+
+interface TmdbProviderItem {
+  provider_id?: number;
+  provider_name?: string;
+  logo_path?: string | null;
+}
+
+interface TmdbRegionProviders {
+  link?: string;
+  flatrate?: TmdbProviderItem[];
+  free?: TmdbProviderItem[];
+  ads?: TmdbProviderItem[];
+}
+
+interface TmdbReleaseDatesEntry {
+  iso_3166_1?: string;
+  release_dates?: Array<{
+    certification?: string;
+    type?: number;
+  }>;
+}
+
+interface TmdbDetailResponse {
+  runtime?: number | null;
+  belongs_to_collection?: {
+    id?: number;
+    name?: string;
+  } | null;
+  keywords?: {
+    keywords?: Array<{ id?: number; name?: string }>;
+  };
+  release_dates?: {
+    results?: TmdbReleaseDatesEntry[];
+  };
+  videos?: {
+    results?: Array<{
+      site?: string;
+      type?: string;
+      key?: string;
+      official?: boolean;
+    }>;
+  };
+  "watch/providers"?: {
+    results?: Record<string, TmdbRegionProviders>;
+  };
+}
+
+export function isTmdbConfigured(): boolean {
+  return Boolean(
+    process.env.TMDB_READ_ACCESS_TOKEN?.trim() || process.env.TMDB_API_KEY?.trim()
+  );
+}
+
+/**
+ * Performs a cache-friendly TMDB GET request explicitly opting into Next.js 15's
+ * Data Cache (`cache: "force-cache"` + `next: { revalidate }`) so calls inside
+ * POST Route Handlers actually hit persistent cache across serverless instances.
+ *
+ * Respects HTTP 429 `Retry-After` via a short circuit breaker.
+ */
+async function tmdbFetchJson<T>(
+  path: string,
+  params: Record<string, string> = {},
+  revalidateSec = DISCOVER_REVALIDATE_SEC
+): Promise<T> {
+  if (Date.now() < tmdbCircuitOpenUntil) {
+    throw new Error("TMDB_RATE_LIMIT");
+  }
+
+  const token = process.env.TMDB_READ_ACCESS_TOKEN?.trim();
+  const apiKey = process.env.TMDB_API_KEY?.trim();
+
+  const url = new URL(`${TMDB_BASE_URL}${path}`);
+  // Sort query params deterministically for stable Next.js Data Cache keys
+  for (const k of Object.keys(params).sort()) {
+    const v = params[k];
+    if (v !== "") url.searchParams.set(k, v);
+  }
+  if (!token && apiKey) {
+    url.searchParams.set("api_key", apiKey);
+  }
+
+  const cacheKey = url.toString();
+  const existingInFlight = inFlightRequests.get(cacheKey);
+  if (existingInFlight) {
+    return existingInFlight as Promise<T>;
+  }
+
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const requestPromise = (async () => {
+    try {
+      // Do NOT attach per-request AbortSignal directly to cached fetch options
+      // so Next.js 15 Data Cache keys cleanly; instead race against a timeout promise.
+      const fetchPromise = fetch(url.toString(), {
+        method: "GET",
+        headers,
+        cache: "force-cache",
+        next: { revalidate: revalidateSec },
+      });
+
+      const timeoutPromise = new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("TMDB_TIMEOUT")), 5500)
+      );
+
+      const res = await Promise.race([fetchPromise, timeoutPromise]);
+
+      if (res.status === 429) {
+        const retryAfterSec = Number(res.headers.get("retry-after"));
+        const backoffMs =
+          !Number.isNaN(retryAfterSec) && retryAfterSec > 0
+            ? Math.min(60, retryAfterSec) * 1000
+            : 30_000;
+        tmdbCircuitOpenUntil = Date.now() + backoffMs;
+        throw new Error("TMDB_RATE_LIMIT");
+      }
+      if (!res.ok) {
+        throw new Error(`TMDB_HTTP_${res.status}`);
+      }
+      return (await res.json()) as T;
+    } finally {
+      inFlightRequests.delete(cacheKey);
+    }
+  })();
+
+  inFlightRequests.set(cacheKey, requestPromise);
+  return requestPromise;
+}
+
+function buildDiscoverParams(
+  request: RecommendationRequest,
+  page: number,
+  strategyIndex: number,
+  region: string,
+  applyFamilyCert: boolean
+): Record<string, string> {
+  const mood = getMoodById(request.mood);
+
+  const params: Record<string, string> = {
+    include_adult: "false",
+    include_video: "false",
+    language: "en-US",
+    page: String(Math.max(1, Math.min(20, page))),
+  };
+
+  const format = request.format ?? "movies";
+
+  // Genre query
+  if (request.genre) {
+    const genreId = GENRE_NAME_TO_ID[request.genre.toLowerCase()];
+    if (genreId) params.with_genres = String(genreId);
+  } else if (request.moreLikeMovie && request.moreLikeMovie.genreIds.length > 0) {
+    params.with_genres = request.moreLikeMovie.genreIds.slice(0, 2).join("|");
+  } else {
+    const baseMoodGenres =
+      format === "movies"
+        ? mood.tmdbGenreIds.filter((id) => id !== 16)
+        : mood.tmdbGenreIds;
+    const effectiveGenres =
+      baseMoodGenres.length > 0 ? baseMoodGenres : [35, 18, 12];
+
+    if (format === "animation") {
+      // Require Animation (16) AND match mood genres when possible
+      const nonAnimMood = effectiveGenres.filter((id) => id !== 16);
+      params.with_genres =
+        nonAnimMood.length > 0 ? `16,${nonAnimMood[0]}` : "16";
+    } else {
+      params.with_genres = effectiveGenres.join("|");
+    }
+  }
+
+  // Strategy 1: add curated mood keywords (OR) to surface thematic matches genres miss
+  if (
+    strategyIndex % 3 === 1 &&
+    !request.genre &&
+    !request.moreLikeMovie &&
+    format === "movies" &&
+    mood.tmdbKeywordIds &&
+    mood.tmdbKeywordIds.length > 0
+  ) {
+    params.with_keywords = mood.tmdbKeywordIds.join("|");
+  }
+
+  // Avoid explicit mood-incompatible genres (never blanket-ban Thriller/Crime/War for family!)
+  const avoidIds = new Set<number>(mood.avoidGenreIds ?? []);
+  if (format === "movies") {
+    // Strictly separate regular movies from Anime & Cartoons (Animation genre = 16)
+    avoidIds.add(16);
+  }
+  if (request.occasion === "family" && request.mood !== "horror") {
+    avoidIds.add(27);
+  }
+  if (avoidIds.size > 0 && !request.genre) {
+    params.without_genres = Array.from(avoidIds).join(",");
+  }
+
+  // Family Movie Night: use verified TMDB age certification thresholds rather than blanket genre bans
+  if (applyFamilyCert && request.occasion === "family") {
+    const certCfg =
+      FAMILY_CERTIFICATION_BY_REGION[region] ?? FAMILY_CERTIFICATION_BY_REGION.US;
+    params.certification_country = certCfg.country;
+    params["certification.lte"] = certCfg.maxCertification;
+  }
+
+  if (request.language) {
+    params.with_original_language = request.language;
+  }
+
+  if (request.runtime === "short") {
+    params["with_runtime.gte"] = "60";
+    params["with_runtime.lte"] = "95";
+  } else if (request.runtime === "standard") {
+    params["with_runtime.gte"] = "96";
+    params["with_runtime.lte"] = "130";
+  } else if (request.runtime === "epic") {
+    params["with_runtime.gte"] = "131";
+  } else {
+    // Exclude short films & music videos (e.g. 13-min music clips) from feature movie recs
+    params["with_runtime.gte"] = "60";
+  }
+
+  if (request.releasePeriod === "recent") {
+    params["primary_release_date.gte"] = "2020-01-01";
+  } else if (request.releasePeriod === "2010s") {
+    params["primary_release_date.gte"] = "2010-01-01";
+    params["primary_release_date.lte"] = "2019-12-31";
+  } else if (request.releasePeriod === "2000s") {
+    params["primary_release_date.gte"] = "2000-01-01";
+    params["primary_release_date.lte"] = "2009-12-31";
+  } else if (request.releasePeriod === "classic") {
+    params["primary_release_date.lte"] = "1999-12-31";
+  }
+
+  // Strategy 2 alternates sort order within the discovery mode's quality/vote band
+  const useAltSort = strategyIndex % 3 === 2;
+
+  if (request.discoveryMode === "popular") {
+    params.sort_by = useAltSort ? "vote_count.desc" : "popularity.desc";
+    params["vote_count.gte"] = "400";
+    params["vote_average.gte"] = "6.5";
+  } else if (request.discoveryMode === "hidden-gems") {
+    params.sort_by = useAltSort ? "popularity.desc" : "vote_average.desc";
+    params["vote_count.gte"] = "80";
+    params["vote_count.lte"] = "2500";
+    params["vote_average.gte"] = "7.0";
+  } else {
+    params.sort_by = useAltSort ? "popularity.desc" : "vote_average.desc";
+    params["vote_count.gte"] = "200";
+    params["vote_average.gte"] = "6.6";
+  }
+
+  return params;
+}
+
+function mapTmdbMovie(
+  raw: TmdbDiscoverMovie,
+  retrievalSource: "discover" | "keywords" | "related"
+): MovieRecord | null {
+  if (!raw.id || !raw.title || !raw.overview) return null;
+  const yearStr = raw.release_date?.slice(0, 4);
+  const releaseYear = yearStr ? Number(yearStr) : 0;
+  if (!releaseYear || Number.isNaN(releaseYear)) return null;
+
+  const genreIds = raw.genre_ids ?? [];
+  const genres = genreIds
+    .map((id) => GENRE_MAP[id])
+    .filter((name): name is string => Boolean(name));
+
+  return {
+    id: raw.id,
+    title: raw.title,
+    releaseYear,
+    genres: genres.length > 0 ? genres : ["Film"],
+    genreIds,
+    runtime: null,
+    language: raw.original_language ?? "en",
+    overview: raw.overview,
+    posterUrl: raw.poster_path ? `${TMDB_IMAGE_BASE}/w500${raw.poster_path}` : null,
+    backdropUrl: raw.backdrop_path
+      ? `${TMDB_IMAGE_BASE}/w780${raw.backdrop_path}`
+      : null,
+    rating:
+      typeof raw.vote_average === "number" && raw.vote_average > 0
+        ? Math.round(raw.vote_average * 10) / 10
+        : null,
+    voteCount: typeof raw.vote_count === "number" ? raw.vote_count : null,
+    popularity: typeof raw.popularity === "number" ? raw.popularity : null,
+    trailerUrl: null,
+    retrievalSource,
+    source: "tmdb",
+  };
+}
+
+async function fetchDiscoverPage(
+  params: Record<string, string>,
+  retrievalSource: "discover" | "keywords"
+): Promise<DiscoverPagePayload> {
+  const cacheKey = `${retrievalSource}:${JSON.stringify(params)}`;
+  const now = Date.now();
+  const cached = discoverCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    return cached.value;
+  }
+
+  const data = await tmdbFetchJson<TmdbDiscoverResponse>(
+    "/discover/movie",
+    params,
+    DISCOVER_REVALIDATE_SEC
+  );
+  const movies = (data.results ?? [])
+    .map((m) => mapTmdbMovie(m, retrievalSource))
+    .filter((m): m is MovieRecord => m !== null);
+  const totalPages = Math.min(20, Math.max(1, data.total_pages ?? 1));
+
+  const payload: DiscoverPagePayload = { movies, totalPages };
+  discoverCache.set(cacheKey, {
+    value: payload,
+    expiresAt: now + WARM_DISCOVER_TTL_MS,
+  });
+
+  if (discoverCache.size > 120) {
+    const firstKey = discoverCache.keys().next().value;
+    if (firstKey) discoverCache.delete(firstKey);
+  }
+
+  return payload;
+}
+
+/**
+ * Fetches related-movie candidates from TMDB's `/movie/{id}/recommendations` endpoint.
+ * Treated accurately as an additional TMDB-provided related-movie source (cached 24h).
+ */
+async function fetchRelatedMovieCandidates(
+  seedMovieId: number
+): Promise<MovieRecord[]> {
+  const now = Date.now();
+  const cached = relatedCache.get(seedMovieId);
+  if (cached && cached.expiresAt > now) {
+    return cached.value;
+  }
+
+  try {
+    const data = await tmdbFetchJson<TmdbDiscoverResponse>(
+      `/movie/${seedMovieId}/recommendations`,
+      { language: "en-US", page: "1" },
+      DETAIL_REVALIDATE_SEC
+    );
+    const movies = (data.results ?? [])
+      .map((m) => mapTmdbMovie(m, "related"))
+      .filter((m): m is MovieRecord => m !== null);
+
+    relatedCache.set(seedMovieId, {
+      value: movies,
+      expiresAt: now + WARM_DETAIL_TTL_MS,
+    });
+    if (relatedCache.size > 80) {
+      const firstKey = relatedCache.keys().next().value;
+      if (firstKey !== undefined) relatedCache.delete(firstKey);
+    }
+    return movies;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Dedicated "More Like This" candidate fetcher fusing BOTH TMDB endpoints:
+ * - `/movie/{id}/recommendations` (viewer co-preference matches)
+ * - `/movie/{id}/similar` (shared plot keywords & genre DNA)
+ *
+ * Movies appearing in BOTH lists are prioritised first as high-confidence matches.
+ * Both calls are cached 24h in Next.js Data Cache.
+ */
+async function fetchMoreLikeFusionCandidates(
+  anchorId: number,
+  page = 1
+): Promise<MovieRecord[]> {
+  const safePage = Math.max(1, Math.min(5, page));
+  if (safePage === 1) {
+    const cached = moreLikeCache.get(anchorId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
+  }
+
+  const [recsResult, similarResult] = await Promise.allSettled([
+    tmdbFetchJson<TmdbDiscoverResponse>(
+      `/movie/${anchorId}/recommendations`,
+      { language: "en-US", page: String(safePage) },
+      DETAIL_REVALIDATE_SEC
+    ),
+    tmdbFetchJson<TmdbDiscoverResponse>(
+      `/movie/${anchorId}/similar`,
+      { language: "en-US", page: String(safePage) },
+      DETAIL_REVALIDATE_SEC
+    ),
+  ]);
+
+  const recs =
+    recsResult.status === "fulfilled"
+      ? (recsResult.value.results ?? [])
+          .map((m) => mapTmdbMovie(m, "related"))
+          .filter((m): m is MovieRecord => m !== null)
+      : [];
+
+  const similar =
+    similarResult.status === "fulfilled"
+      ? (similarResult.value.results ?? [])
+          .map((m) => mapTmdbMovie(m, "keywords"))
+          .filter((m): m is MovieRecord => m !== null)
+      : [];
+
+  const similarIds = new Set(similar.map((m) => m.id));
+  const consensus: MovieRecord[] = [];
+  const recsOnly: MovieRecord[] = [];
+  const similarOnly: MovieRecord[] = [];
+  const seen = new Set<number>();
+
+  for (const m of recs) {
+    if (seen.has(m.id)) continue;
+    seen.add(m.id);
+    if (similarIds.has(m.id)) {
+      consensus.push(m);
+    } else {
+      recsOnly.push(m);
+    }
+  }
+  for (const m of similar) {
+    if (seen.has(m.id)) continue;
+    seen.add(m.id);
+    similarOnly.push(m);
+  }
+
+  const fused = [...consensus, ...recsOnly, ...similarOnly];
+
+  if (safePage === 1 && fused.length > 0) {
+    moreLikeCache.set(anchorId, {
+      value: fused,
+      expiresAt: Date.now() + WARM_DETAIL_TTL_MS,
+    });
+    if (moreLikeCache.size > 80) {
+      const firstKey = moreLikeCache.keys().next().value;
+      if (firstKey !== undefined) moreLikeCache.delete(firstKey);
+    }
+  }
+
+  return fused;
+}
+
+export interface MultiSourceCandidateResult {
+  movies: MovieRecord[];
+  serverAppliedFilters: ServerAppliedFilters;
+  nextCursor: RetrievalCursorState;
+}
+
+/**
+ * Cache-friendly multi-source candidate generation (target: 35-60 candidates in 1-2 calls).
+ * Walks deeper pages and rotates deterministic strategies across visits to avoid repetition
+ * without making unnecessary API calls.
+ */
+export async function fetchMultiSourceCandidates(
+  request: RecommendationRequest,
+  region = "US"
+): Promise<MultiSourceCandidateResult> {
+  const normalizedRegion = /^[A-Z]{2}$/.test(region.toUpperCase())
+    ? region.toUpperCase()
+    : "US";
+
+  // Dedicated path for explicit "More Like This": fuse /recommendations + /similar directly
+  if (request.moreLikeMovie) {
+    const page = request.seed && request.seed > 0 ? (request.seed % 3) + 1 : 1;
+    const fused = await fetchMoreLikeFusionCandidates(
+      request.moreLikeMovie.id,
+      page
+    );
+    if (fused.length >= 6) {
+      return {
+        movies: fused,
+        serverAppliedFilters: {},
+        nextCursor: {
+          nextPage: (page % 3) + 1,
+          strategyIndex: 0,
+          totalPagesKnown: 3,
+        },
+      };
+    }
+  }
+
+  const cursor: RetrievalCursorState = request.cursor ?? {
+    nextPage: request.seed && request.seed > 0 ? (request.seed % 5) + 1 : 1,
+    strategyIndex: 0,
+    totalPagesKnown: 10,
+  };
+
+  const applyFamilyCert =
+    request.occasion === "family" &&
+    (!request.language || request.language === "en");
+
+  const primarySource: "discover" | "keywords" =
+    cursor.strategyIndex % 3 === 1 ? "keywords" : "discover";
+
+  let primaryParams = buildDiscoverParams(
+    request,
+    cursor.nextPage,
+    cursor.strategyIndex,
+    normalizedRegion,
+    applyFamilyCert
+  );
+
+  let primary = await fetchDiscoverPage(primaryParams, primarySource);
+  let familyCertApplied = applyFamilyCert;
+
+  // If keyword strategy or regional family certification returned too few films (< 8),
+  // fall back cleanly to standard Discover on page 1 without losing relevance.
+  if (primary.movies.length < 8) {
+    if (applyFamilyCert && normalizedRegion !== "US") {
+      // Retry with US certification coverage before relaxing certification
+      primaryParams = buildDiscoverParams(request, 1, 0, "US", true);
+      primary = await fetchDiscoverPage(primaryParams, "discover");
+    }
+    if (primary.movies.length < 8) {
+      familyCertApplied = false;
+      primaryParams = buildDiscoverParams(request, 1, 0, normalizedRegion, false);
+      primary = await fetchDiscoverPage(primaryParams, "discover");
+    }
+  }
+
+  const secondaryLists: MovieRecord[][] = [];
+
+  if (ENGINE_FEATURE_FLAGS.ENABLE_MULTI_SOURCE) {
+    // At most ONE secondary call: either a related-movie seed (for More Like This / saved anchor)
+    // OR the adjacent Discover page so we have 35-40 candidates for cooldowns & MMR diversity.
+    const anchorId =
+      request.moreLikeMovie?.id ?? request.relatedSeedMovie?.id ?? null;
+
+    if (anchorId !== null && (request.moreLikeMovie || cursor.strategyIndex % 2 === 1)) {
+      const related = await fetchRelatedMovieCandidates(anchorId);
+      if (related.length > 0) secondaryLists.push(related);
+    } else if (cursor.nextPage < primary.totalPages) {
+      try {
+        const nextPageParams = buildDiscoverParams(
+          request,
+          cursor.nextPage + 1,
+          0,
+          normalizedRegion,
+          familyCertApplied
+        );
+        const page2 = await fetchDiscoverPage(nextPageParams, "discover");
+        secondaryLists.push(page2.movies);
+      } catch {
+        // Non-fatal: proceed with primary page
+      }
+    }
+  }
+
+  // Deduplicate merged pool while preserving source priority
+  const seen = new Set<number>();
+  const merged: MovieRecord[] = [];
+  for (const movie of [...primary.movies, ...secondaryLists.flat()]) {
+    if (!seen.has(movie.id)) {
+      seen.add(movie.id);
+      merged.push(movie);
+    }
+  }
+
+  const totalPagesKnown = Math.max(1, primary.totalPages);
+  const nextStrategy = (cursor.strategyIndex + 1) % 3;
+  const wrappedPage =
+    cursor.nextPage >= totalPagesKnown ? 1 : cursor.nextPage + 1;
+
+  return {
+    movies: merged,
+    serverAppliedFilters: {
+      runtime: request.runtime !== "any",
+      language: Boolean(request.language),
+      releasePeriod: request.releasePeriod !== "any",
+      familyCertification: familyCertApplied,
+    },
+    nextCursor: {
+      nextPage: wrappedPage,
+      strategyIndex: nextStrategy,
+      totalPagesKnown,
+    },
+  };
+}
+
+function extractRegionalCertification(
+  releaseDates: TmdbReleaseDatesEntry[] | undefined,
+  region: string
+): string | null {
+  if (!releaseDates || releaseDates.length === 0) return null;
+
+  const findForCountry = (country: string): string | null => {
+    const entry = releaseDates.find((r) => r.iso_3166_1 === country);
+    if (!entry?.release_dates) return null;
+    for (const rd of entry.release_dates) {
+      const cert = rd.certification?.trim();
+      if (cert) return cert;
+    }
+    return null;
+  };
+
+  return findForCountry(region) ?? findForCountry("US") ?? null;
+}
+
+/**
+ * Enrich ONLY the final 3 selected TMDB movies with runtime, official YouTube trailer,
+ * regional watch providers, franchise `collectionId`, keywords, and age certification —
+ * ALL in a single `append_to_response` request cached for 24h in Next.js Data Cache.
+ */
+export async function enrichTopTmdbMovies<T extends MovieRecord>(
+  movies: T[],
+  region = "US"
+): Promise<T[]> {
+  if (!isTmdbConfigured() || Date.now() < tmdbCircuitOpenUntil) return movies;
+
+  const normalizedRegion = /^[A-Z]{2}$/.test(region.toUpperCase())
+    ? region.toUpperCase()
+    : "US";
+  const now = Date.now();
+
+  return Promise.all(
+    movies.map(async (movie) => {
+      if (movie.source !== "tmdb") return movie;
+
+      const cacheKey = `${movie.id}:${normalizedRegion}`;
+      const cached = detailCache.get(cacheKey);
+      if (cached && cached.expiresAt > now) {
+        return {
+          ...movie,
+          runtime: movie.runtime ?? cached.value.runtime,
+          trailerUrl: movie.trailerUrl ?? cached.value.trailerUrl,
+          watchProviders: cached.value.watchProviders,
+          watchLink: cached.value.watchLink,
+          collectionId: movie.collectionId ?? cached.value.collectionId,
+          keywords: cached.value.keywords,
+          certification: cached.value.certification,
+        };
+      }
+
+      try {
+        const detail = await tmdbFetchJson<TmdbDetailResponse>(
+          `/movie/${movie.id}`,
+          { append_to_response: "videos,watch/providers,keywords,release_dates" },
+          DETAIL_REVALIDATE_SEC
+        );
+        const runtime =
+          typeof detail.runtime === "number" && detail.runtime > 0
+            ? detail.runtime
+            : null;
+        const videos = detail.videos?.results ?? [];
+        const trailer =
+          videos.find(
+            (v) => v.site === "YouTube" && v.type === "Trailer" && v.official && v.key
+          ) ??
+          videos.find(
+            (v) => v.site === "YouTube" && v.type === "Trailer" && v.key
+          ) ??
+          videos.find((v) => v.site === "YouTube" && v.key);
+
+        const trailerUrl = trailer?.key
+          ? `https://www.youtube.com/watch?v=${trailer.key}`
+          : null;
+
+        const regionData = detail["watch/providers"]?.results?.[normalizedRegion];
+        const rawProviders = [
+          ...(regionData?.flatrate ?? []),
+          ...(regionData?.free ?? []),
+          ...(regionData?.ads ?? []),
+        ];
+
+        const seenIds = new Set<number>();
+        const watchProviders: WatchProvider[] = [];
+        for (const p of rawProviders) {
+          if (!p.provider_id || !p.provider_name || !p.logo_path) continue;
+          if (seenIds.has(p.provider_id)) continue;
+          seenIds.add(p.provider_id);
+          watchProviders.push({
+            id: p.provider_id,
+            name: p.provider_name,
+            logoUrl: `${TMDB_IMAGE_BASE}/w92${p.logo_path}`,
+          });
+          if (watchProviders.length >= 6) break;
+        }
+
+        const watchLink = regionData?.link ?? null;
+        const collectionId =
+          typeof detail.belongs_to_collection?.id === "number"
+            ? detail.belongs_to_collection.id
+            : null;
+        const keywords = (detail.keywords?.keywords ?? [])
+          .map((k) => k.name?.trim().toLowerCase())
+          .filter((n): n is string => Boolean(n))
+          .slice(0, 10);
+        const certification = extractRegionalCertification(
+          detail.release_dates?.results,
+          normalizedRegion
+        );
+
+        detailCache.set(cacheKey, {
+          value: {
+            runtime,
+            trailerUrl,
+            watchProviders,
+            watchLink,
+            collectionId,
+            keywords,
+            certification,
+          },
+          expiresAt: now + WARM_DETAIL_TTL_MS,
+        });
+
+        if (detailCache.size > 300) {
+          const firstKey = detailCache.keys().next().value;
+          if (firstKey !== undefined) detailCache.delete(firstKey);
+        }
+
+        return {
+          ...movie,
+          runtime: movie.runtime ?? runtime,
+          trailerUrl: movie.trailerUrl ?? trailerUrl,
+          watchProviders,
+          watchLink,
+          collectionId: movie.collectionId ?? collectionId,
+          keywords,
+          certification,
+        };
+      } catch {
+        return movie;
+      }
+    })
+  );
+}
+
+/**
+ * Fetch 10 dynamic trending/popular/recent movie backdrops for the welcome screen.
+ * Cached for 18 hours in Next.js Data Cache so rotations never trigger API calls.
+ */
+export async function fetchBackdropMovies(): Promise<BackdropMovie[]> {
+  const now = Date.now();
+  if (backdropCache && backdropCache.expiresAt > now) {
+    return backdropCache.value;
+  }
+
+  if (!isTmdbConfigured()) {
+    return FALLBACK_BACKDROPS;
+  }
+
+  try {
+    const [trendingRes, popularRes] = await Promise.all([
+      tmdbFetchJson<TmdbDiscoverResponse>(
+        "/trending/movie/week",
+        { language: "en-US" },
+        BACKDROP_REVALIDATE_SEC
+      ),
+      tmdbFetchJson<TmdbDiscoverResponse>(
+        "/movie/popular",
+        { language: "en-US", page: "1" },
+        BACKDROP_REVALIDATE_SEC
+      ),
+    ]);
+
+    const currentYear = new Date().getFullYear();
+    const seen = new Set<number>();
+    const collected: BackdropMovie[] = [];
+
+    const addFromList = (
+      items: TmdbDiscoverMovie[],
+      defaultLabel: "Trending" | "Popular",
+      maxToAdd: number
+    ) => {
+      let added = 0;
+      for (const raw of items) {
+        if (added >= maxToAdd) break;
+        if (!raw.id || !raw.title || !raw.backdrop_path || !raw.poster_path) {
+          continue;
+        }
+        if (seen.has(raw.id)) continue;
+        const year = Number(raw.release_date?.slice(0, 4));
+        if (!year || Number.isNaN(year)) continue;
+
+        seen.add(raw.id);
+        const label: "Trending" | "Popular" | "Recent" =
+          year >= currentYear && defaultLabel === "Popular"
+            ? "Recent"
+            : defaultLabel;
+
+        collected.push({
+          id: raw.id,
+          title: raw.title,
+          releaseYear: year,
+          backdropUrl: `${TMDB_IMAGE_BASE}/w1280${raw.backdrop_path}`,
+          posterUrl: `${TMDB_IMAGE_BASE}/w154${raw.poster_path}`,
+          label,
+        });
+        added++;
+      }
+    };
+
+    addFromList(trendingRes.results ?? [], "Trending", 6);
+    addFromList(popularRes.results ?? [], "Popular", 4);
+
+    if (collected.length >= 6) {
+      backdropCache = {
+        value: collected,
+        expiresAt: now + WARM_BACKDROP_TTL_MS,
+      };
+      return collected;
+    }
+  } catch {
+    // Graceful fallback if TMDB is temporarily unavailable
+  }
+
+  return FALLBACK_BACKDROPS;
+}
+
+const GUIDE_REVALIDATE_SEC = 43200; // 12 hours in Next.js Data Cache
+
+/**
+ * Fetches live TMDB movies for the curated SEO guide pages (cached 12h in Next.js Data Cache),
+ * gracefully falling back to the provided curated list if TMDB is unconfigured or unavailable.
+ */
+export async function fetchCuratedGuideList(
+  params: Record<string, string>,
+  limit: number,
+  fallback: MovieRecord[]
+): Promise<MovieRecord[]> {
+  if (!isTmdbConfigured() || Date.now() < tmdbCircuitOpenUntil) {
+    return fallback.slice(0, limit);
+  }
+
+  try {
+    const query: Record<string, string> = {
+      include_adult: "false",
+      include_video: "false",
+      language: "en-US",
+      "with_runtime.gte": "60",
+      page: "1",
+      ...params,
+    };
+
+    const data = await tmdbFetchJson<TmdbDiscoverResponse>(
+      "/discover/movie",
+      query,
+      GUIDE_REVALIDATE_SEC
+    );
+
+    const mapped = (data.results ?? [])
+      .map((m) => mapTmdbMovie(m, "discover"))
+      .filter(
+        (m): m is MovieRecord =>
+          m !== null && Boolean(m.posterUrl) && Boolean(m.overview)
+      )
+      .slice(0, limit);
+
+    if (mapped.length >= Math.min(3, limit)) {
+      return mapped.map((m) => ({
+        ...m,
+        trailerUrl:
+          m.trailerUrl ??
+          `https://www.youtube.com/results?search_query=${encodeURIComponent(
+            `${m.title} ${m.releaseYear} official trailer`
+          )}`,
+      }));
+    }
+  } catch {
+    // Graceful fallback
+  }
+
+  return fallback.slice(0, limit);
+}

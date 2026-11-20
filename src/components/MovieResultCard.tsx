@@ -1,0 +1,463 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import {
+  Bookmark,
+  BookmarkCheck,
+  Check,
+  Clock,
+  ExternalLink,
+  Sparkles,
+  Star,
+  ThumbsDown,
+} from "lucide-react";
+import type { RecommendedMovie } from "@/types/movie";
+import { LANGUAGE_LABEL_MAP } from "@/lib/taxonomy";
+import { MoviePoster } from "./MoviePoster";
+
+interface MovieResultCardProps {
+  movie: RecommendedMovie;
+  isSaved: boolean;
+  onWatched: (movie: RecommendedMovie) => void;
+  onNotInterested: (movie: RecommendedMovie) => void;
+  onMoreLikeThis: (movie: RecommendedMovie) => void;
+  onToggleSave: (movie: RecommendedMovie) => void;
+  onCardDisplayed?: (movie: RecommendedMovie) => void;
+  onCardMeaningfulView?: (movie: RecommendedMovie) => void;
+  onTrailerClick?: (movie: RecommendedMovie) => void;
+  onStreamProviderClick?: (movie: RecommendedMovie) => void;
+}
+
+function formatRuntime(minutes: number | null): string | null {
+  if (!minutes || minutes <= 0) return null;
+  const hrs = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  if (hrs === 0) return `${mins}m`;
+  return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
+}
+
+export function MovieResultCard({
+  movie,
+  isSaved,
+  onWatched,
+  onNotInterested,
+  onMoreLikeThis,
+  onToggleSave,
+  onCardDisplayed,
+  onCardMeaningfulView,
+  onTrailerClick,
+  onStreamProviderClick,
+}: MovieResultCardProps) {
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const displayedSentRef = useRef(false);
+  const meaningfulSentRef = useRef(false);
+
+  // Track true viewport impressions (>= 50% visible) and meaningful views (>= 2.5s continuous)
+  useEffect(() => {
+    displayedSentRef.current = false;
+    meaningfulSentRef.current = false;
+
+    const el = cardRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let isVisible = false;
+
+    const clearTimer = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+
+    const startMeaningfulTimer = () => {
+      if (meaningfulSentRef.current || timer !== null) return;
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        return;
+      }
+      timer = setTimeout(() => {
+        timer = null;
+        if (
+          isVisible &&
+          !meaningfulSentRef.current &&
+          (typeof document === "undefined" || document.visibilityState === "visible")
+        ) {
+          meaningfulSentRef.current = true;
+          onCardMeaningfulView?.(movie);
+        }
+      }, 2500);
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        isVisible = entry.isIntersecting && entry.intersectionRatio >= 0.5;
+
+        if (isVisible) {
+          if (!displayedSentRef.current) {
+            displayedSentRef.current = true;
+            onCardDisplayed?.(movie);
+          }
+          startMeaningfulTimer();
+        } else {
+          clearTimer();
+        }
+      },
+      { threshold: 0.5 }
+    );
+
+    const handleVisibility = () => {
+      if (document.visibilityState !== "visible") {
+        clearTimer();
+      } else if (isVisible) {
+        startMeaningfulTimer();
+      }
+    };
+
+    observer.observe(el);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      clearTimer();
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [movie, onCardDisplayed, onCardMeaningfulView]);
+
+  const isPrimary = movie.role === "primary";
+  const runtimeLabel = formatRuntime(movie.runtime);
+  const languageLabel =
+    LANGUAGE_LABEL_MAP[movie.language] ?? movie.language.toUpperCase();
+
+  if (isPrimary) {
+    return (
+      <div ref={cardRef} className="relative pt-3.5">
+        {/* Neo-brutalist folder tab */}
+        <div
+          aria-hidden="true"
+          className="absolute left-6 top-0 h-5 w-36 rounded-t-xl border-[3px] border-b-0 border-[#111111] bg-[#D0FF00]"
+        />
+        <article className="nb-card-lg relative rounded-3xl p-4 sm:p-7">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 sm:mb-5">
+            <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#111111] bg-[#D0FF00] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#111111] shadow-[2px_2px_0px_#111111] sm:px-3.5 sm:text-xs">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              Top Pick For You
+            </span>
+            {movie.rating !== null && (
+              <span className="inline-flex items-center gap-1 rounded-full border-2 border-[#111111] bg-[#00BCC8] px-2.5 py-1 text-xs font-extrabold text-[#111111] sm:px-3">
+                <Star
+                  className="h-3.5 w-3.5 fill-[#D0FF00] text-[#111111]"
+                  aria-hidden="true"
+                />
+                {movie.rating.toFixed(1)} / 10
+              </span>
+            )}
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-[230px_1fr] md:items-start md:gap-6">
+            <MoviePoster
+              title={movie.title}
+              releaseYear={movie.releaseYear}
+              genres={movie.genres}
+              posterUrl={movie.posterUrl}
+              priority
+              className="mx-auto max-w-[165px] sm:max-w-[220px] md:mx-0 md:max-w-none"
+            />
+
+            <div className="flex min-w-0 flex-col gap-3.5 sm:gap-4">
+              <div>
+                <h2 className="font-display text-xl uppercase leading-snug text-[#111111] sm:text-4xl sm:leading-tight">
+                  {movie.title}
+                </h2>
+                <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs font-bold text-[#111111] sm:text-sm">
+                  <span className="rounded-lg border-2 border-[#111111] bg-[#FAFBF7] px-2.5 py-0.5">
+                    {movie.releaseYear}
+                  </span>
+                  {runtimeLabel && (
+                    <span className="inline-flex items-center gap-1 rounded-lg border-2 border-[#111111] bg-[#FAFBF7] px-2.5 py-0.5">
+                      <Clock className="h-3.5 w-3.5 text-[#00BCC8]" aria-hidden="true" />
+                      {runtimeLabel}
+                    </span>
+                  )}
+                  <span className="rounded-lg border-2 border-[#111111] bg-[#FAFBF7] px-2.5 py-0.5">
+                    {languageLabel}
+                  </span>
+                  {movie.genres.slice(0, 3).map((g) => (
+                    <span
+                      key={g}
+                      className="rounded-lg border-2 border-[#111111] bg-[#00BCC8]/20 px-2.5 py-0.5"
+                    >
+                      {g}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border-2 border-[#111111] bg-[#00BCC8]/18 px-4 py-3 text-sm font-medium leading-relaxed text-[#111111]">
+                <span className="font-extrabold uppercase tracking-wide">
+                  Why it fits:{" "}
+                </span>
+                {movie.matchReason}
+              </div>
+
+              <p className="text-sm leading-relaxed text-[#33363F] sm:text-base">
+                {movie.overview}
+              </p>
+
+              {movie.watchProviders && movie.watchProviders.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#4B4F58]">
+                    Stream on
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {movie.watchProviders.map((provider) => {
+                      const badge = (
+                        <img
+                          src={provider.logoUrl}
+                          alt={provider.name}
+                          title={provider.name}
+                          loading="lazy"
+                          decoding="async"
+                          className="h-9 w-9 rounded-xl border-2 border-[#111111] bg-white object-cover shadow-[2px_2px_0px_#111111] transition hover:-translate-y-0.5"
+                        />
+                      );
+                      return movie.watchLink ? (
+                        <a
+                          key={provider.id}
+                          href={movie.watchLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Stream on ${provider.name}`}
+                          onClick={() => onStreamProviderClick?.(movie)}
+                        >
+                          {badge}
+                        </a>
+                      ) : (
+                        <span key={provider.id}>{badge}</span>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-1 flex flex-wrap items-center gap-2 pt-1 sm:gap-2.5">
+                {movie.trailerUrl && (
+                  <a
+                    href={movie.trailerUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => onTrailerClick?.(movie)}
+                    className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-[#D0FF00] px-3.5 py-2 text-xs font-extrabold text-[#111111] sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm"
+                  >
+                    Watch Trailer
+                    <ExternalLink className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+                  </a>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => onToggleSave(movie)}
+                  className={`nb-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-[#111111] sm:px-4 sm:py-2.5 sm:text-sm ${
+                    isSaved ? "bg-[#00BCC8]" : "bg-white"
+                  }`}
+                >
+                  {isSaved ? (
+                    <>
+                      <BookmarkCheck className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+                      Saved
+                    </>
+                  ) : (
+                    <>
+                      <Bookmark className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+                      Watchlist
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onMoreLikeThis(movie)}
+                  className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#111111] hover:bg-[#FAFBF7] sm:px-4 sm:py-2.5 sm:text-sm"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-[#00BCC8] sm:h-4 sm:w-4" aria-hidden="true" />
+                  More Like This
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 border-t-2 border-dashed border-[#111111]/15 pt-3.5">
+                <button
+                  type="button"
+                  onClick={() => onWatched(movie)}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-[#111111] bg-[#FAFBF7] px-3 py-2 text-xs font-bold text-[#111111] transition hover:bg-[#D0FF00] sm:flex-none sm:px-3.5"
+                >
+                  <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  Already Watched
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNotInterested(movie)}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-[#111111] bg-[#FAFBF7] px-3 py-2 text-xs font-bold text-[#111111] transition hover:bg-[#FF5C8D] hover:text-white sm:flex-none sm:px-3.5"
+                >
+                  <ThumbsDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  Not Interested
+                </button>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    );
+  }
+
+  // Alternative recommendation card (neo-brutalist folder style)
+  return (
+    <div ref={cardRef} className="relative flex h-full flex-col pt-3">
+      <div
+        aria-hidden="true"
+        className="absolute left-5 top-0 h-4 w-28 rounded-t-lg border-[2.5px] border-b-0 border-[#111111] bg-[#00BCC8]"
+      />
+      <article className="nb-card flex flex-1 flex-col justify-between rounded-3xl p-4 sm:p-5">
+        <div>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <span className="rounded-full border-2 border-[#111111] bg-[#FAFBF7] px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[#111111]">
+              Alternative Pick
+            </span>
+            {movie.rating !== null && (
+              <span className="inline-flex items-center gap-1 rounded-full border-2 border-[#111111] bg-[#D0FF00] px-2.5 py-0.5 text-xs font-extrabold text-[#111111]">
+                <Star className="h-3 w-3 fill-[#111111]" aria-hidden="true" />
+                {movie.rating.toFixed(1)}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-[92px_1fr] gap-3.5 sm:grid-cols-[124px_1fr] sm:gap-4">
+            <MoviePoster
+              title={movie.title}
+              releaseYear={movie.releaseYear}
+              genres={movie.genres}
+              posterUrl={movie.posterUrl}
+            />
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <h3 className="font-display text-base uppercase leading-snug text-[#111111] sm:text-lg">
+                {movie.title}
+              </h3>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-bold text-[#4B4F58]">
+                <span className="text-[#111111]">{movie.releaseYear}</span>
+                {runtimeLabel && <span>· {runtimeLabel}</span>}
+                <span>· {languageLabel}</span>
+              </div>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {movie.genres.slice(0, 3).map((g) => (
+                  <span
+                    key={g}
+                    className="rounded-md border border-[#111111] bg-[#FAFBF7] px-2 py-0.5 text-[11px] font-bold text-[#111111]"
+                  >
+                    {g}
+                  </span>
+                ))}
+              </div>
+              <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-[#33363F] sm:text-sm">
+                {movie.overview}
+              </p>
+            </div>
+          </div>
+
+          <p className="mt-4 rounded-xl border-2 border-[#111111] bg-[#FAFBF7] px-3 py-2 text-xs font-medium leading-relaxed text-[#111111]">
+            <span className="font-extrabold text-[#008C96]">MATCH: </span>
+            {movie.matchReason}
+          </p>
+
+          {movie.watchProviders && movie.watchProviders.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#4B4F58]">
+                Stream on
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {movie.watchProviders.slice(0, 5).map((provider) => {
+                  const badge = (
+                    <img
+                      src={provider.logoUrl}
+                      alt={provider.name}
+                      title={provider.name}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-7 w-7 rounded-lg border-2 border-[#111111] bg-white object-cover shadow-[2px_2px_0px_#111111]"
+                    />
+                  );
+                  return movie.watchLink ? (
+                    <a
+                      key={provider.id}
+                      href={movie.watchLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Stream on ${provider.name}`}
+                      onClick={() => onStreamProviderClick?.(movie)}
+                    >
+                      {badge}
+                    </a>
+                  ) : (
+                    <span key={provider.id}>{badge}</span>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t-2 border-dashed border-[#111111]/15 pt-3.5">
+          {movie.trailerUrl && (
+            <a
+              href={movie.trailerUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => onTrailerClick?.(movie)}
+              className="inline-flex items-center gap-1 rounded-lg border-2 border-[#111111] bg-[#D0FF00] px-2.5 py-1.5 text-xs font-extrabold text-[#111111] transition hover:bg-[#c2ef00]"
+            >
+              Trailer
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={() => onToggleSave(movie)}
+            className={`inline-flex items-center gap-1 rounded-lg border-2 border-[#111111] px-2.5 py-1.5 text-xs font-bold text-[#111111] transition ${
+              isSaved ? "bg-[#00BCC8]" : "bg-white hover:bg-[#FAFBF7]"
+            }`}
+          >
+            {isSaved ? (
+              <BookmarkCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {isSaved ? "Saved" : "Save"}
+          </button>
+          <button
+            type="button"
+            onClick={() => onMoreLikeThis(movie)}
+            className="inline-flex items-center gap-1 rounded-lg border-2 border-[#111111] bg-white px-2.5 py-1.5 text-xs font-bold text-[#111111] transition hover:bg-[#00BCC8]/20"
+          >
+            <Sparkles className="h-3 w-3" aria-hidden="true" />
+            Similar
+          </button>
+          <button
+            type="button"
+            onClick={() => onWatched(movie)}
+            className="inline-flex items-center gap-1 rounded-lg border-2 border-[#111111] bg-[#FAFBF7] px-2.5 py-1.5 text-xs font-bold text-[#111111] transition hover:bg-[#D0FF00]"
+          >
+            <Check className="h-3 w-3" aria-hidden="true" />
+            Watched
+          </button>
+          <button
+            type="button"
+            onClick={() => onNotInterested(movie)}
+            className="inline-flex items-center gap-1 rounded-lg border-2 border-[#111111] bg-[#FAFBF7] px-2.5 py-1.5 text-xs font-bold text-[#111111] transition hover:bg-[#FF5C8D] hover:text-white"
+          >
+            <ThumbsDown className="h-3 w-3" aria-hidden="true" />
+            Skip
+          </button>
+        </div>
+      </article>
+    </div>
+  );
+}

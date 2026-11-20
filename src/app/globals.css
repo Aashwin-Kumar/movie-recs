@@ -1,0 +1,346 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #fafbf7;
+  --bg-card: #ffffff;
+  --ink: #111111;
+  --ink-muted: #4b4f58;
+  --brand-cyan: #00bcc8;
+  --brand-lime: #d0ff00;
+  --accent-pink: #ff5c8d;
+  --accent-yellow: #ffd400;
+}
+
+@theme inline {
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bowlby One", ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  background-color: var(--bg-canvas);
+  color: var(--ink);
+  color-scheme: light;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+button,
+a {
+  touch-action: manipulation;
+}
+
+/* Clean architectural dot-grid paper background */
+.paper-canvas {
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(rgba(17, 17, 17, 0.08) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+/* Neo-brutalist primitives */
+.nb-card {
+  background-color: #ffffff;
+  border: 2.5px solid #111111;
+  box-shadow: 4px 4px 0px #111111;
+}
+
+.nb-card-lg {
+  background-color: #ffffff;
+  border: 3px solid #111111;
+  box-shadow: 6px 6px 0px #111111;
+}
+
+.nb-interactive {
+  transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 130ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 130ms ease;
+}
+
+.nb-interactive:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0px #111111;
+}
+
+.nb-interactive:active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0px #111111;
+}
+
+.nb-btn {
+  border: 2.5px solid #111111;
+  box-shadow: 3px 3px 0px #111111;
+  transition: transform 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+}
+
+.nb-btn:hover {
+  transform: translate(-1.5px, -1.5px);
+  box-shadow: 4.5px 4.5px 0px #111111;
+}
+
+.nb-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #111111;
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-step {
+  animation: popIn 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ticketBounce {
+  0%, 100% {
+    transform: translateY(0) rotate(var(--ticket-rot, 0deg));
+  }
+  50% {
+    transform: translateY(-10px) rotate(var(--ticket-rot, 0deg));
+  }
+}
+
+@keyframes filmSlide {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-48px);
+  }
+}
+
+.animate-ticket {
+  animation: ticketBounce 900ms cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.animate-filmstrip {
+  animation: filmSlide 750ms linear infinite;
+}
+
+/* =========================================================
+   View Transitions API — circular night/day reveal ripple
+   ========================================================= */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+@keyframes starTwinkle {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.65);
+  }
+}
+
+.theme-star-1 {
+  animation: starTwinkle 2.1s ease-in-out infinite;
+}
+
+.theme-star-2 {
+  animation: starTwinkle 2.6s ease-in-out 0.6s infinite;
+}
+
+/* =========================================================
+   Neo-Brutalist Night Mode (html[data-theme="dark"])
+   ========================================================= */
+html[data-theme="dark"] {
+  --bg-canvas: #0d0e14;
+  --bg-card: #171923;
+  --ink: #f3f5fc;
+  --ink-muted: #a1a8bd;
+  color-scheme: dark;
+}
+
+html[data-theme="dark"] .paper-canvas {
+  background-color: #0d0e14;
+  background-image: radial-gradient(rgba(208, 255, 0, 0.1) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+html[data-theme="dark"] .nb-card {
+  background-color: #171923;
+  border-color: #3a4058;
+  box-shadow: 4px 4px 0px #000000;
+}
+
+html[data-theme="dark"] .nb-card-lg {
+  background-color: #171923;
+  border-color: #3a4058;
+  box-shadow: 6px 6px 0px #000000;
+}
+
+html[data-theme="dark"] .nb-interactive:hover {
+  box-shadow: 6px 6px 0px #000000;
+}
+
+html[data-theme="dark"] .nb-interactive:active {
+  box-shadow: 2px 2px 0px #000000;
+}
+
+html[data-theme="dark"] .nb-btn {
+  border-color: #3a4058;
+  box-shadow: 3px 3px 0px #000000;
+}
+
+html[data-theme="dark"] .nb-btn:hover {
+  box-shadow: 4.5px 4.5px 0px #000000;
+}
+
+html[data-theme="dark"] .nb-btn:active {
+  box-shadow: 1px 1px 0px #000000;
+}
+
+/* Surface inversions */
+html[data-theme="dark"] .bg-white,
+html[data-theme="dark"] .bg-white\/95,
+html[data-theme="dark"] .bg-white\/90 {
+  background-color: #171923 !important;
+}
+
+html[data-theme="dark"] .bg-\[\#FAFBF7\] {
+  background-color: #11131b !important;
+}
+
+html[data-theme="dark"] .bg-\[\#F5F7F0\],
+html[data-theme="dark"] .bg-\[\#F4F6EE\],
+html[data-theme="dark"] .bg-\[\#F7F8F3\] {
+  background-color: #1e2130 !important;
+}
+
+/* Text inversions */
+html[data-theme="dark"] .text-\[\#111111\] {
+  color: #f3f5fc !important;
+}
+
+html[data-theme="dark"] .text-\[\#4B4F58\] {
+  color: #a1a8bd !important;
+}
+
+html[data-theme="dark"] .text-\[\#33363F\] {
+  color: #c7cde0 !important;
+}
+
+html[data-theme="dark"] .text-\[\#008C96\] {
+  color: #2ce3ee !important;
+}
+
+/* Border inversions */
+html[data-theme="dark"] .border-\[\#111111\] {
+  border-color: #3a4058 !important;
+}
+
+html[data-theme="dark"] .border-\[\#111111\]\/15,
+html[data-theme="dark"] .border-\[\#111111\]\/20 {
+  border-color: rgba(243, 245, 252, 0.16) !important;
+}
+
+/* Preserve dark ink (#111111) on bright neo-brutalist accent surfaces */
+html[data-theme="dark"] .bg-\[\#D0FF00\],
+html[data-theme="dark"] .bg-\[\#D0FF00\]\!,
+html[data-theme="dark"] .bg-\[\#00BCC8\],
+html[data-theme="dark"] .bg-\[\#FFD400\],
+html[data-theme="dark"] .bg-\[\#FF5C8D\] {
+  color: #111111 !important;
+  border-color: #0b0c12 !important;
+}
+
+html[data-theme="dark"] .bg-\[\#D0FF00\] *,
+html[data-theme="dark"] .bg-\[\#D0FF00\]\! *,
+html[data-theme="dark"] .bg-\[\#00BCC8\] *,
+html[data-theme="dark"] .bg-\[\#FFD400\] *,
+html[data-theme="dark"] .bg-\[\#FF5C8D\] * {
+  color: #111111 !important;
+}
+
+/* Restore light text on dark pills nested inside bright accents (e.g. black CTA button inside lime banner) */
+html[data-theme="dark"] .bg-\[\#D0FF00\] .bg-\[\#111111\],
+html[data-theme="dark"] .bg-\[\#D0FF00\]\! .bg-\[\#111111\],
+html[data-theme="dark"] .bg-\[\#00BCC8\] .bg-\[\#111111\],
+html[data-theme="dark"] .bg-\[\#111111\] {
+  background-color: #0b0c12 !important;
+  color: #d0ff00 !important;
+}
+
+html[data-theme="dark"] .bg-\[\#111111\] .text-\[\#D0FF00\],
+html[data-theme="dark"] .bg-\[\#D0FF00\]\! .bg-\[\#111111\] * {
+  color: #d0ff00 !important;
+}
+
+html[data-theme="dark"] .bg-\[\#111111\] .text-white {
+  color: #ffffff !important;
+}
+
+/* Restore dark-surface cards nested inside bright hero banners (e.g. LandingPageShell hero eyebrow & intro) */
+html[data-theme="dark"] .bg-\[\#00BCC8\] .bg-white,
+html[data-theme="dark"] .bg-\[\#00BCC8\] .bg-white\/95 {
+  background-color: #171923 !important;
+  color: #f3f5fc !important;
+}
+
+html[data-theme="dark"] .bg-\[\#00BCC8\] .bg-white *,
+html[data-theme="dark"] .bg-\[\#00BCC8\] .bg-white\/95 * {
+  color: #f3f5fc !important;
+}
+
+/* Keep icons inside accent badges dark */
+html[data-theme="dark"] .theme-toggle-btn {
+  border-color: #3a4058 !important;
+}
+
+html[data-theme="dark"] .theme-toggle-btn svg {
+  color: #111111 !important;
+}
+
+/* Form selects in dark mode */
+html[data-theme="dark"] select,
+html[data-theme="dark"] input {
+  background-color: #11131b;
+  color: #f3f5fc;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-step,
+  .animate-ticket,
+  .animate-filmstrip,
+  .theme-star-1,
+  .theme-star-2 {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

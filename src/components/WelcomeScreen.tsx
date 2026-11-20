@@ -1,0 +1,100 @@
+"use client";
+
+import { ArrowRight, Bookmark, Check } from "lucide-react";
+
+const TRUST_INDICATORS = [
+  "Completely free",
+  "No signup",
+  "No account required",
+] as const;
+
+interface WelcomeScreenProps {
+  onStart: () => void;
+}
+
+export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
+  return (
+    <section
+      aria-label="Welcome to Movie Recs"
+      className="animate-step mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-4 py-8 text-center sm:px-6 sm:py-12 lg:px-8"
+    >
+      {/* Eyebrow */}
+      <p className="inline-flex items-center rounded-full border-2 border-[#111111] bg-[#00BCC8] px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#111111] shadow-[3px_3px_0px_#111111] sm:px-4 sm:py-1.5 sm:text-xs sm:tracking-widest">
+        YOUR PERSONAL MOVIE RECOMMENDER
+      </p>
+
+      {/* Main H1 */}
+      <h1
+        style={{ fontSize: "clamp(1.9rem, 8.2vw, 4.5rem)" }}
+        className="mt-5 text-balance font-display uppercase leading-[1.03] tracking-tight text-white drop-shadow-[4px_4px_0px_#111111] sm:mt-6"
+      >
+        STOP SCROLLING.{" "}
+        <span className="text-[#D0FF00]">START WATCHING.</span>
+      </h1>
+
+      {/* Supporting Headline */}
+      <h2 className="mt-4 text-balance font-display text-lg uppercase leading-snug tracking-tight text-white sm:mt-5 sm:text-2xl">
+        Not sure what to watch tonight?
+      </h2>
+
+      {/* Description */}
+      <p className="mt-3 max-w-xl text-sm font-medium leading-relaxed text-white/90 sm:max-w-2xl sm:text-lg">
+        Get personalised movie suggestions based on your mood, favourite genres
+        and movie preferences. Let Movie Recs find your next favourite film in
+        seconds.
+      </p>
+
+      {/* Trust Indicators */}
+      <ul
+        aria-label="Key benefits"
+        className="mt-5 flex flex-wrap items-center justify-center gap-2 sm:mt-6 sm:gap-2.5"
+      >
+        {TRUST_INDICATORS.map((item, index) => {
+          const pillBg =
+            index === 0
+              ? "bg-white"
+              : index === 1
+                ? "bg-[#D0FF00]"
+                : "bg-[#FF5C8D] text-white";
+          return (
+            <li
+              key={item}
+              className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[#111111] px-3 py-1 text-xs font-extrabold text-[#111111] shadow-[2px_2px_0px_#111111] sm:px-3.5 sm:text-sm ${pillBg}`}
+            >
+              <Check className="h-3.5 w-3.5 shrink-0 stroke-[3]" aria-hidden="true" />
+              <span>{item}</span>
+            </li>
+          );
+        })}
+      </ul>
+
+      {/* Primary CTA */}
+      <div className="mt-7 flex w-full flex-col items-center gap-3 sm:mt-8">
+        <button
+          type="button"
+          onClick={onStart}
+          className="nb-btn inline-flex w-full max-w-xs items-center justify-center gap-2.5 rounded-2xl bg-[#D0FF00] px-6 py-4 font-display text-base uppercase text-[#111111] sm:w-auto sm:max-w-none sm:px-10 sm:py-5 sm:text-xl"
+        >
+          <span>FIND MY NEXT MOVIE</span>
+          <ArrowRight className="h-5 w-5 shrink-0 stroke-[3]" aria-hidden="true" />
+        </button>
+
+        {/* Supporting Tagline */}
+        <p className="text-[11px] font-bold uppercase tracking-widest text-white/80 sm:text-sm">
+          Less searching. Better movie nights.
+        </p>
+      </div>
+
+      {/* Watchlist Message */}
+      <div className="mt-6 flex w-full max-w-md items-center gap-3 rounded-2xl border-2 border-[#111111] bg-white/95 px-4 py-3 text-left text-xs font-bold leading-snug text-[#111111] shadow-[3px_3px_0px_#111111] sm:mt-7 sm:w-auto sm:max-w-none sm:px-4 sm:py-2.5 sm:text-sm">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2 border-[#111111] bg-[#00BCC8] text-[#111111]">
+          <Bookmark className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
+        </span>
+        <span>
+          Found something you love? Save it to your watchlist and enjoy it
+          later.
+        </span>
+      </div>
+    </section>
+  );
+}

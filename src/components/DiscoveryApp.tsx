@@ -1,0 +1,1911 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bookmark,
+  Brain,
+  ChevronDown,
+  ChevronUp,
+  Clapperboard,
+  Compass,
+  Dices,
+  Flame,
+  Gem,
+  Ghost,
+  Heart,
+  HeartHandshake,
+  HeartPulse,
+  Info,
+  Laugh,
+  RefreshCw,
+  RotateCcw,
+  Scale,
+  Search,
+  ShieldAlert,
+  Siren,
+  SlidersHorizontal,
+  Sparkles,
+  Sun,
+  TrendingUp,
+  User,
+  Users,
+  UsersRound,
+  Waves,
+  X,
+} from "lucide-react";
+import type {
+  BackdropMovie,
+  DiscoveryMode,
+  LocalUserState,
+  MoodId,
+  MoreLikeAnchor,
+  OccasionId,
+  RecommendationPreferences,
+  RecommendationRequest,
+  RecommendationResponse,
+  RecommendedMovie,
+} from "@/types/movie";
+import {
+  DISCOVERY_OPTIONS,
+  FORMAT_OPTIONS,
+  LANGUAGE_OPTIONS,
+  MOOD_OPTIONS,
+  OCCASION_OPTIONS,
+  RELEASE_PERIOD_OPTIONS,
+  RUNTIME_OPTIONS,
+  getDiscoveryById,
+  getMoodById,
+  getOccasionById,
+} from "@/lib/taxonomy";
+import {
+  EMPTY_USER_STATE,
+  addRejectedMovie,
+  addWatchedMovie,
+  clearList,
+  loadUserState,
+  recordPositiveInterest,
+  removeFromList,
+  saveLastPreferences,
+  saveUserState,
+  toggleWatchlistMovie,
+} from "@/lib/storage";
+import { FALLBACK_MOVIES } from "@/data/fallbackMovies";
+import { extractMovieFeatureKeys, rankRecommendations } from "@/lib/engine";
+import { ENGINE_FEATURE_FLAGS } from "@/lib/engineConfig";
+import {
+  buildRequestMemoryBundle,
+  clearMovieListInDb,
+  initMemoryStore,
+  recordInteraction,
+  removeMovieFromListInDb,
+  saveRetrievalCursor,
+  saveSessionSummary,
+  subscribeToMemorySync,
+} from "@/lib/memoryDb";
+import { MovieResultCard } from "./MovieResultCard";
+import { HistoryDrawer } from "./HistoryDrawer";
+import { WelcomeScreen } from "./WelcomeScreen";
+import { CinematicBackdrop } from "./CinematicBackdrop";
+import { CinemaLoader } from "./CinemaLoader";
+import { ThemeToggle } from "./ThemeToggle";
+
+type FlowStep = "welcome" | 1 | 2 | 3 | "results";
+
+const DEFAULT_PREFS: RecommendationPreferences = {
+  mood: "feel-good",
+  occasion: "alone",
+  discoveryMode: "balanced",
+  format: "movies",
+  genre: "",
+  language: "",
+  runtime: "any",
+  releasePeriod: "any",
+};
+
+const MOOD_ICONS: Record<MoodId, typeof Laugh> = {
+  funny: Laugh,
+  "feel-good": Sun,
+  "mind-bending": Brain,
+  emotional: HeartPulse,
+  suspenseful: ShieldAlert,
+  action: Flame,
+  relaxing: Waves,
+  adventurous: Compass,
+  horror: Ghost,
+  romantic: Heart,
+  crime: Siren,
+  mystery: Search,
+};
+
+// Neo-brutalist folder tab + icon box fills inspired by both references
+const MOOD_SWATCH: Record<MoodId, { tab: string; iconBg: string }> = {
+  funny: { tab: "#D0FF00", iconBg: "#D0FF00" },
+  "feel-good": { tab: "#00BCC8", iconBg: "#00BCC8" },
+  "mind-bending": { tab: "#D0FF00", iconBg: "#D0FF00" },
+  emotional: { tab: "#FF5C8D", iconBg: "#FF5C8D" },
+  suspenseful: { tab: "#00BCC8", iconBg: "#00BCC8" },
+  action: { tab: "#FFD400", iconBg: "#FFD400" },
+  relaxing: { tab: "#00BCC8", iconBg: "#00BCC8" },
+  adventurous: { tab: "#D0FF00", iconBg: "#D0FF00" },
+  horror: { tab: "#FF5C8D", iconBg: "#FF5C8D" },
+  romantic: { tab: "#FF5C8D", iconBg: "#FF5C8D" },
+  crime: { tab: "#FFD400", iconBg: "#FFD400" },
+  mystery: { tab: "#00BCC8", iconBg: "#00BCC8" },
+};
+
+const OCCASION_ICONS: Record<OccasionId, typeof User> = {
+  alone: User,
+  partner: HeartHandshake,
+  friends: Users,
+  family: UsersRound,
+};
+
+const OCCASION_SWATCH: Record<OccasionId, string> = {
+  alone: "#00BCC8",
+  partner: "#FF5C8D",
+  friends: "#D0FF00",
+  family: "#FFD400",
+};
+
+const DISCOVERY_ICONS: Record<DiscoveryMode, typeof TrendingUp> = {
+  popular: TrendingUp,
+  balanced: Scale,
+  "hidden-gems": Gem,
+};
+
+const DISCOVERY_SWATCH: Record<DiscoveryMode, string> = {
+  popular: "#FFD400",
+  balanced: "#00BCC8",
+  "hidden-gems": "#D0FF00",
+};
+
+interface DiscoveryAppProps {
+  initialBackdrops?: BackdropMovie[];
+  belowContent?: React.ReactNode;
+}
+
+export function DiscoveryApp({
+  initialBackdrops = [],
+  belowContent,
+}: DiscoveryAppProps = {}) {
+  const [step, setStep] = useState<FlowStep>("welcome");
+  const [prefs, setPrefs] = useState<RecommendationPreferences>(DEFAULT_PREFS);
+  const [hasPickedMood, setHasPickedMood] = useState(false);
+  const [hasPickedOccasion, setHasPickedOccasion] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+
+  const [userState, setUserState] = useState<LocalUserState>(EMPTY_USER_STATE);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const [results, setResults] = useState<RecommendedMovie[]>([]);
+  const [relaxationNotice, setRelaxationNotice] = useState<string | null>(null);
+  const [apiNotice, setApiNotice] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [replacingMovieId, setReplacingMovieId] = useState<number | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Non-destructive "More Like This" tab state (renders in the exact same 3-card location)
+  const [activeResultTab, setActiveResultTab] = useState<"main" | "similar">(
+    "main"
+  );
+  const [similarAnchor, setSimilarAnchor] = useState<MoreLikeAnchor | null>(null);
+  const [similarMovies, setSimilarMovies] = useState<RecommendedMovie[]>([]);
+  const [similarIndex, setSimilarIndex] = useState(0);
+  const [similarLoading, setSimilarLoading] = useState(false);
+  const similarShownIdsRef = useRef<number[]>([]);
+  const similarSeedRef = useRef<number>(0);
+
+  const shownIdsRef = useRef<number[]>([]);
+  const seedRef = useRef<number>(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sessionIdRef = useRef<string>(`sess-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+  const slateIdRef = useRef<number>(0);
+  const loggedDisplaysRef = useRef<Set<string>>(new Set());
+  const displayedInSlateRef = useRef<Map<number, RecommendedMovie>>(new Map());
+  const positiveInSlateRef = useRef<Set<number>>(new Set());
+  const sessionNegFeaturesRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    const loaded = loadUserState();
+    setUserState(loaded);
+    if (loaded.lastPreferences) {
+      const savedFormat = loaded.lastPreferences.format as string | undefined;
+      const normalizedFormat =
+        savedFormat === "anime" || savedFormat === "cartoons"
+          ? "animation"
+          : savedFormat === "movies" ||
+              savedFormat === "animation" ||
+              savedFormat === "all"
+            ? savedFormat
+            : "movies";
+      setPrefs((prev) => ({
+        ...prev,
+        ...loaded.lastPreferences,
+        format: normalizedFormat,
+        genre: "",
+      }));
+    }
+
+    if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
+      void initMemoryStore().then((synced) => {
+        setUserState(synced);
+      });
+      const unsubscribe = subscribeToMemorySync(() => {
+        void initMemoryStore().then((synced) => setUserState(synced));
+      });
+      return unsubscribe;
+    }
+  }, []);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (prefs.language) count++;
+    if (prefs.runtime !== "any") count++;
+    if (prefs.releasePeriod !== "any") count++;
+    return count;
+  }, [prefs]);
+
+  const savedIdSet = useMemo(
+    () => new Set(userState.watchlist.map((m) => m.id)),
+    [userState.watchlist]
+  );
+
+  const fetchRecommendations = useCallback(
+    async (options: {
+      nextPrefs: RecommendationPreferences;
+      nextUserState: LocalUserState;
+      anchor?: MoreLikeAnchor | null;
+      resetShown?: boolean;
+      incrementSeed?: boolean;
+    }) => {
+      const {
+        nextPrefs,
+        nextUserState,
+        anchor = null,
+        resetShown = false,
+        incrementSeed = false,
+      } = options;
+
+      if (resetShown) {
+        shownIdsRef.current = [];
+      }
+      if (incrementSeed) {
+        seedRef.current += 1;
+      }
+
+      if (abortRef.current) {
+        abortRef.current.abort();
+      }
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      setLoading(true);
+      setStep("results");
+      setActiveResultTab("main");
+
+      const excludeIds = Array.from(
+        new Set([
+          ...nextUserState.watched.map((m) => m.id),
+          ...nextUserState.rejected.map((m) => m.id),
+        ])
+      );
+
+      const browserRegion =
+        typeof navigator !== "undefined"
+          ? navigator.language.split("-")[1]?.toUpperCase()
+          : undefined;
+
+      // Build compact (< 5 KB) v2 memory bundle from IndexedDB (falling back to localStorage)
+      const memoryBundle = ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2
+        ? await buildRequestMemoryBundle(nextPrefs, nextUserState)
+        : null;
+
+      const combinedExcludeIds = Array.from(
+        new Set([
+          ...excludeIds,
+          ...(memoryBundle?.hardExcludeIds ?? []),
+        ])
+      ).slice(0, 500);
+
+      const payload: RecommendationRequest = {
+        ...nextPrefs,
+        excludeIds: combinedExcludeIds,
+        previouslyShownIds: shownIdsRef.current,
+        moreLikeMovie: anchor,
+        personalInterests: {
+          likedGenreIds: nextUserState.likedGenreIds,
+          likedMoods: nextUserState.likedMoods,
+        },
+        seed: seedRef.current,
+        region:
+          browserRegion && /^[A-Z]{2}$/.test(browserRegion)
+            ? browserRegion
+            : undefined,
+        exposurePenalties: memoryBundle?.exposurePenalties,
+        tasteVector: memoryBundle?.tasteVector,
+        sessionNegativeFeatures: sessionNegFeaturesRef.current.slice(-24),
+        cursor: memoryBundle?.cursor,
+        relatedSeedMovie: memoryBundle?.relatedSeedMovie,
+      };
+
+      const persisted = saveLastPreferences(nextUserState, nextPrefs);
+      setUserState(persisted);
+
+      try {
+        const res = await fetch("/api/recommendations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+
+        if (!res.ok) {
+          throw new Error(`HTTP_${res.status}`);
+        }
+
+        const data = (await res.json()) as RecommendationResponse;
+        slateIdRef.current += 1;
+        displayedInSlateRef.current.clear();
+        positiveInSlateRef.current.clear();
+
+        setResults(data.recommendations);
+        setRelaxationNotice(data.relaxationNotice);
+        setApiNotice(data.apiNotice);
+
+        const newIds = data.recommendations.map((m) => m.id);
+        shownIdsRef.current = Array.from(
+          new Set([...shownIdsRef.current, ...newIds])
+        ).slice(-60);
+
+        if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
+          if (data.nextCursor) {
+            void saveRetrievalCursor(nextPrefs, data.nextCursor);
+          }
+          void saveSessionSummary({
+            sessionId: sessionIdRef.current,
+            startedAt: Date.now(),
+            preferences: nextPrefs,
+            displayedMovieIds: shownIdsRef.current,
+            positiveMovieIds: Array.from(positiveInSlateRef.current),
+            skippedMovieIds: [],
+          });
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        const offline = rankRecommendations(FALLBACK_MOVIES, payload);
+        slateIdRef.current += 1;
+        displayedInSlateRef.current.clear();
+        positiveInSlateRef.current.clear();
+
+        setResults(offline.recommendations);
+        setRelaxationNotice(offline.relaxationNotice);
+        setApiNotice(
+          "You appear to be offline or the API timed out — showing instant local recommendations."
+        );
+        const newIds = offline.recommendations.map((m) => m.id);
+        shownIdsRef.current = Array.from(
+          new Set([...shownIdsRef.current, ...newIds])
+        ).slice(-60);
+      } finally {
+        if (abortRef.current === controller) {
+          setLoading(false);
+        }
+      }
+    },
+    []
+  );
+
+  const handleSelectMood = (mood: MoodId) => {
+    // Changing mood resets short-term session drift so prior mood skips never bleed over
+    sessionNegFeaturesRef.current = [];
+    setPrefs((p) => ({ ...p, mood }));
+    setHasPickedMood(true);
+    setStep(2);
+  };
+
+  const handleSelectOccasion = (occasion: OccasionId) => {
+    setPrefs((p) => ({ ...p, occasion }));
+    setHasPickedOccasion(true);
+    setStep(3);
+  };
+
+  const handleGetPicks = () => {
+    void fetchRecommendations({
+      nextPrefs: prefs,
+      nextUserState: userState,
+      anchor: null,
+      resetShown: true,
+      incrementSeed: false,
+    });
+  };
+
+  const handleSurpriseMe = () => {
+    sessionNegFeaturesRef.current = [];
+    const randomMood =
+      MOOD_OPTIONS[Math.floor(Math.random() * MOOD_OPTIONS.length)].id;
+    const randomDiscovery =
+      DISCOVERY_OPTIONS[Math.floor(Math.random() * DISCOVERY_OPTIONS.length)].id;
+    const surprisePrefs: RecommendationPreferences = {
+      ...prefs,
+      mood: randomMood,
+      discoveryMode: randomDiscovery,
+      genre: "",
+      language: "",
+      runtime: "any",
+      releasePeriod: "any",
+    };
+    setPrefs(surprisePrefs);
+    setHasPickedMood(true);
+    setHasPickedOccasion(true);
+    void fetchRecommendations({
+      nextPrefs: surprisePrefs,
+      nextUserState: userState,
+      anchor: null,
+      resetShown: false,
+      incrementSeed: true,
+    });
+  };
+
+  const handleCardDisplayed = useCallback(
+    (movie: RecommendedMovie) => {
+      displayedInSlateRef.current.set(movie.id, movie);
+      const dedupKey = `${slateIdRef.current}:${movie.id}:displayed`;
+      if (loggedDisplaysRef.current.has(dedupKey)) return;
+      loggedDisplaysRef.current.add(dedupKey);
+      if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
+        void recordInteraction(movie, "card_displayed", {
+          sessionId: sessionIdRef.current,
+          mood: prefs.mood,
+          occasion: prefs.occasion,
+          discoveryMode: prefs.discoveryMode,
+          slotRole: movie.slotRole,
+        });
+      }
+    },
+    [prefs.discoveryMode, prefs.mood, prefs.occasion]
+  );
+
+  const handleCardMeaningfulView = useCallback(
+    (movie: RecommendedMovie) => {
+      const dedupKey = `${slateIdRef.current}:${movie.id}:meaningful`;
+      if (loggedDisplaysRef.current.has(dedupKey)) return;
+      loggedDisplaysRef.current.add(dedupKey);
+      if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
+        void recordInteraction(movie, "card_viewed_meaningful", {
+          sessionId: sessionIdRef.current,
+          mood: prefs.mood,
+          occasion: prefs.occasion,
+          discoveryMode: prefs.discoveryMode,
+          slotRole: movie.slotRole,
+        });
+      }
+    },
+    [prefs.discoveryMode, prefs.mood, prefs.occasion]
+  );
+
+  const handleTrailerClick = useCallback(
+    (movie: RecommendedMovie) => {
+      positiveInSlateRef.current.add(movie.id);
+      if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
+        void recordInteraction(movie, "trailer_click", {
+          sessionId: sessionIdRef.current,
+          mood: prefs.mood,
+          occasion: prefs.occasion,
+          discoveryMode: prefs.discoveryMode,
+          slotRole: movie.slotRole,
+        });
+      }
+    },
+    [prefs.discoveryMode, prefs.mood, prefs.occasion]
+  );
+
+  const handleStreamProviderClick = useCallback(
+    (movie: RecommendedMovie) => {
+      positiveInSlateRef.current.add(movie.id);
+      if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
+        void recordInteraction(movie, "stream_provider_click", {
+          sessionId: sessionIdRef.current,
+          mood: prefs.mood,
+          occasion: prefs.occasion,
+          discoveryMode: prefs.discoveryMode,
+          slotRole: movie.slotRole,
+        });
+      }
+    },
+    [prefs.discoveryMode, prefs.mood, prefs.occasion]
+  );
+
+  /**
+   * Swaps ONLY the single card marked Already Watched or Not Interested
+   * in the currently active tab ("main" or "similar"), keeping the other 2 picks untouched.
+   */
+  const replaceSingleCard = useCallback(
+    async (
+      targetMovie: RecommendedMovie,
+      nextUserState: LocalUserState,
+      targetTab: "main" | "similar"
+    ) => {
+      setReplacingMovieId(targetMovie.id);
+      const isSimilarTab = targetTab === "similar" && similarAnchor !== null;
+      if (isSimilarTab) {
+        similarSeedRef.current += 1;
+      } else {
+        seedRef.current += 1;
+      }
+
+      const currentList = isSimilarTab ? similarMovies : results;
+      const browserRegion =
+        typeof navigator !== "undefined"
+          ? navigator.language.split("-")[1]?.toUpperCase()
+          : undefined;
+
+      const memoryBundle =
+        !isSimilarTab && ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2
+          ? await buildRequestMemoryBundle(prefs, nextUserState)
+          : null;
+
+      const otherVisibleIds = currentList
+        .filter((m) => m.id !== targetMovie.id)
+        .map((m) => m.id);
+
+      const excludeIds = Array.from(
+        new Set([
+          ...nextUserState.watched.map((m) => m.id),
+          ...nextUserState.rejected.map((m) => m.id),
+          ...(memoryBundle?.hardExcludeIds ?? []),
+          ...otherVisibleIds,
+          targetMovie.id,
+          ...(isSimilarTab && similarAnchor ? [similarAnchor.id] : []),
+        ])
+      ).slice(0, 500);
+
+      const payload: RecommendationRequest = {
+        ...prefs,
+        excludeIds,
+        previouslyShownIds: isSimilarTab
+          ? similarShownIdsRef.current
+          : shownIdsRef.current,
+        moreLikeMovie: isSimilarTab ? similarAnchor : null,
+        personalInterests: {
+          likedGenreIds: nextUserState.likedGenreIds,
+          likedMoods: nextUserState.likedMoods,
+        },
+        seed: isSimilarTab ? similarSeedRef.current : seedRef.current,
+        region:
+          browserRegion && /^[A-Z]{2}$/.test(browserRegion)
+            ? browserRegion
+            : undefined,
+        exposurePenalties: memoryBundle?.exposurePenalties,
+        tasteVector: memoryBundle?.tasteVector,
+        sessionNegativeFeatures: isSimilarTab
+          ? []
+          : sessionNegFeaturesRef.current.slice(-24),
+        cursor: memoryBundle?.cursor,
+        relatedSeedMovie: memoryBundle?.relatedSeedMovie,
+      };
+
+      const applyReplacement = (candidates: RecommendedMovie[]) => {
+        const replacement = candidates.find(
+          (c) => !otherVisibleIds.includes(c.id) && c.id !== targetMovie.id
+        );
+        const updater = (prev: RecommendedMovie[]) => {
+          if (!replacement) {
+            return prev.filter((m) => m.id !== targetMovie.id);
+          }
+          return prev.map((m) =>
+            m.id === targetMovie.id
+              ? {
+                  ...replacement,
+                  role: targetMovie.role,
+                  slotRole: targetMovie.slotRole,
+                }
+              : m
+          );
+        };
+
+        if (isSimilarTab) {
+          if (replacement) {
+            similarShownIdsRef.current = Array.from(
+              new Set([...similarShownIdsRef.current, replacement.id])
+            ).slice(-30);
+          }
+          setSimilarMovies(updater);
+        } else {
+          if (replacement) {
+            shownIdsRef.current = Array.from(
+              new Set([...shownIdsRef.current, replacement.id])
+            ).slice(-60);
+          }
+          setResults(updater);
+        }
+      };
+
+      try {
+        const res = await fetch("/api/recommendations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error(`HTTP_${res.status}`);
+        const data = (await res.json()) as RecommendationResponse;
+        applyReplacement(data.recommendations);
+        if (!isSimilarTab && ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2 && data.nextCursor) {
+          void saveRetrievalCursor(prefs, data.nextCursor);
+        }
+      } catch {
+        const offline = rankRecommendations(FALLBACK_MOVIES, payload);
+        applyReplacement(offline.recommendations);
+      } finally {
+        setReplacingMovieId((cur) => (cur === targetMovie.id ? null : cur));
+      }
+    },
+    [prefs, results, similarAnchor, similarMovies]
+  );
+
+  /**
+   * Fetches 3 same-vibe picks for the in-place "More Like This" folder tab
+   * without touching the user's original 3 picks.
+   */
+  const fetchSimilarForTab = useCallback(
+    async (
+      anchor: MoreLikeAnchor,
+      nextUserState: LocalUserState,
+      resetShown: boolean
+    ) => {
+      setSimilarAnchor(anchor);
+      setActiveResultTab("similar");
+      setSimilarLoading(true);
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+
+      if (resetShown) {
+        similarShownIdsRef.current = [];
+        similarSeedRef.current = 0;
+      } else {
+        similarSeedRef.current += 1;
+      }
+
+      const browserRegion =
+        typeof navigator !== "undefined"
+          ? navigator.language.split("-")[1]?.toUpperCase()
+          : undefined;
+
+      const excludeIds = Array.from(
+        new Set([
+          ...nextUserState.watched.map((m) => m.id),
+          ...nextUserState.rejected.map((m) => m.id),
+          anchor.id,
+        ])
+      ).slice(0, 500);
+
+      const payload: RecommendationRequest = {
+        ...prefs,
+        excludeIds,
+        previouslyShownIds: similarShownIdsRef.current,
+        moreLikeMovie: anchor,
+        seed: similarSeedRef.current,
+        region:
+          browserRegion && /^[A-Z]{2}$/.test(browserRegion)
+            ? browserRegion
+            : undefined,
+      };
+
+      try {
+        const res = await fetch("/api/recommendations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error(`HTTP_${res.status}`);
+        const data = (await res.json()) as RecommendationResponse;
+        setSimilarMovies(data.recommendations);
+        setSimilarIndex(0);
+        similarShownIdsRef.current = Array.from(
+          new Set([
+            ...similarShownIdsRef.current,
+            ...data.recommendations.map((m) => m.id),
+          ])
+        ).slice(-30);
+      } catch {
+        const offline = rankRecommendations(FALLBACK_MOVIES, payload);
+        setSimilarMovies(offline.recommendations);
+        setSimilarIndex(0);
+      } finally {
+        setSimilarLoading(false);
+      }
+    },
+    [prefs]
+  );
+
+  const handleFindAnother = () => {
+    if (activeResultTab === "similar" && similarAnchor) {
+      // Cycle 1-by-1 through the buffered similar picks first (zero extra API calls!),
+      // then fetch the next batch once exhausted.
+      if (similarIndex + 1 < similarMovies.length) {
+        setSimilarIndex((i) => i + 1);
+      } else {
+        void fetchSimilarForTab(similarAnchor, userState, false);
+      }
+      return;
+    }
+
+    // Log refresh_skip ONLY for cards actually displayed without positive engagement
+    const skippedMovies: RecommendedMovie[] = [];
+    for (const [id, movie] of displayedInSlateRef.current.entries()) {
+      if (!positiveInSlateRef.current.has(id)) {
+        skippedMovies.push(movie);
+        if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
+          void recordInteraction(movie, "refresh_skip", {
+            sessionId: sessionIdRef.current,
+            mood: prefs.mood,
+            occasion: prefs.occasion,
+            discoveryMode: prefs.discoveryMode,
+            slotRole: movie.slotRole,
+          });
+        }
+      }
+    }
+
+    // Current-session negative drift: record shared traits of skipped cards temporarily
+    if (skippedMovies.length >= 2) {
+      const featureCounts = new Map<string, number>();
+      for (const m of skippedMovies) {
+        for (const key of extractMovieFeatureKeys(m)) {
+          featureCounts.set(key, (featureCounts.get(key) ?? 0) + 1);
+        }
+      }
+      const shared = Array.from(featureCounts.entries())
+        .filter(([, count]) => count >= 2)
+        .map(([key]) => key);
+      if (shared.length > 0) {
+        sessionNegFeaturesRef.current = Array.from(
+          new Set([...sessionNegFeaturesRef.current, ...shared])
+        ).slice(-18);
+      }
+    }
+
+    void fetchRecommendations({
+      nextPrefs: prefs,
+      nextUserState: userState,
+      anchor: null,
+      resetShown: false,
+      incrementSeed: true,
+    });
+  };
+
+  const handleWatched = (movie: RecommendedMovie) => {
+    positiveInSlateRef.current.add(movie.id);
+    const updated = addWatchedMovie(userState, movie);
+    setUserState(updated);
+    if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
+      void recordInteraction(movie, "already_watched", {
+        sessionId: sessionIdRef.current,
+        mood: prefs.mood,
+        occasion: prefs.occasion,
+        discoveryMode: prefs.discoveryMode,
+        slotRole: movie.slotRole,
+      });
+    }
+    showToast(`Marked "${movie.title}" as watched — swapping this pick`);
+    void replaceSingleCard(movie, updated, activeResultTab);
+  };
+
+  const handleNotInterested = (movie: RecommendedMovie) => {
+    const updated = addRejectedMovie(userState, movie);
+    setUserState(updated);
+    // Immediate session drift against rejected movie's distinguishing traits
+    sessionNegFeaturesRef.current = Array.from(
+      new Set([...sessionNegFeaturesRef.current, ...extractMovieFeatureKeys(movie)])
+    ).slice(-18);
+
+    if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
+      void recordInteraction(movie, "not_interested", {
+        sessionId: sessionIdRef.current,
+        mood: prefs.mood,
+        occasion: prefs.occasion,
+        discoveryMode: prefs.discoveryMode,
+        slotRole: movie.slotRole,
+      });
+    }
+    showToast(`Hid "${movie.title}" — swapping this pick`);
+    void replaceSingleCard(movie, updated, activeResultTab);
+  };
+
+  const handleMoreLikeThis = (movie: RecommendedMovie) => {
+    positiveInSlateRef.current.add(movie.id);
+    const updated = recordPositiveInterest(userState, movie, prefs.mood);
+    setUserState(updated);
+    if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
+      void recordInteraction(movie, "more_like_this", {
+        sessionId: sessionIdRef.current,
+        mood: prefs.mood,
+        occasion: prefs.occasion,
+        discoveryMode: prefs.discoveryMode,
+        slotRole: movie.slotRole,
+      });
+    }
+    const anchor: MoreLikeAnchor = {
+      id: movie.id,
+      title: movie.title,
+      genreIds: movie.genreIds,
+      genres: movie.genres,
+      language: movie.language,
+      releaseYear: movie.releaseYear,
+      moods: movie.moods,
+    };
+    void fetchSimilarForTab(anchor, updated, true);
+  };
+
+  const handleToggleSave = (movie: RecommendedMovie) => {
+    const wasSaved = savedIdSet.has(movie.id);
+    if (!wasSaved) positiveInSlateRef.current.add(movie.id);
+    const updated = toggleWatchlistMovie(userState, movie, prefs.mood);
+    setUserState(updated);
+    if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
+      void recordInteraction(
+        movie,
+        wasSaved ? "watchlist_remove" : "watchlist_add",
+        {
+          sessionId: sessionIdRef.current,
+          mood: prefs.mood,
+          occasion: prefs.occasion,
+          discoveryMode: prefs.discoveryMode,
+          slotRole: movie.slotRole,
+        }
+      );
+    }
+    showToast(
+      wasSaved
+        ? `Removed "${movie.title}" from Watchlist`
+        : `Saved "${movie.title}" to Watchlist`
+    );
+  };
+
+  const handleRemoveSaved = (
+    list: "watchlist" | "watched" | "rejected",
+    id: number
+  ) => {
+    setUserState((prev) => removeFromList(prev, list, id));
+    if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
+      void removeMovieFromListInDb(list, id);
+    }
+  };
+
+  const handleClearList = (list: "watchlist" | "watched" | "rejected") => {
+    setUserState((prev) => clearList(prev, list));
+    if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
+      void clearMovieListInDb(list);
+    }
+    showToast(`Cleared your ${list} list`);
+  };
+
+  const resetOptionalFilters = () => {
+    const cleared: RecommendationPreferences = {
+      ...prefs,
+      genre: "",
+      language: "",
+      runtime: "any",
+      releasePeriod: "any",
+    };
+    setPrefs(cleared);
+    if (step === "results") {
+      void fetchRecommendations({
+        nextPrefs: cleared,
+        nextUserState: userState,
+        anchor: null,
+        resetShown: true,
+        incrementSeed: true,
+      });
+    }
+  };
+
+  const handleResetAllSettings = () => {
+    setPrefs(DEFAULT_PREFS);
+    setHasPickedMood(false);
+    setHasPickedOccasion(false);
+    setShowFilters(false);
+    setSimilarAnchor(null);
+    setSimilarMovies([]);
+    setSimilarIndex(0);
+    setActiveResultTab("main");
+    setResults([]);
+    setRelaxationNotice(null);
+    setApiNotice(null);
+    shownIdsRef.current = [];
+    seedRef.current = 0;
+    sessionNegFeaturesRef.current = [];
+
+    const clearedPrefsState: LocalUserState = {
+      ...userState,
+      lastPreferences: undefined,
+    };
+    saveUserState(clearedPrefsState);
+    setUserState(clearedPrefsState);
+    setStep(1);
+    showToast("All settings reset — pick fresh preferences");
+  };
+
+  const hasCustomSettings =
+    hasPickedMood ||
+    hasPickedOccasion ||
+    activeFilterCount > 0 ||
+    (prefs.format ?? "movies") !== "movies" ||
+    prefs.discoveryMode !== "balanced";
+
+  const totalSavedItems =
+    userState.watchlist.length +
+    userState.watched.length +
+    userState.rejected.length;
+
+  const selectedMood = getMoodById(prefs.mood);
+  const selectedOccasion = getOccasionById(prefs.occasion);
+  const selectedDiscovery = getDiscoveryById(prefs.discoveryMode);
+  const isSimilarView = activeResultTab === "similar" && similarAnchor !== null;
+  const activeSpotlightSimilar =
+    isSimilarView && similarMovies.length > 0
+      ? {
+          ...(similarMovies[similarIndex] ?? similarMovies[0]),
+          role: "primary" as const,
+        }
+      : null;
+  const activeMovies = isSimilarView
+    ? activeSpotlightSimilar
+      ? [activeSpotlightSimilar]
+      : []
+    : results;
+  const activeLoading = isSimilarView ? similarLoading : loading;
+
+  const renderHeader = (onDark: boolean) => (
+    <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-2 px-3.5 pt-4 sm:gap-3 sm:px-6 sm:pt-5 lg:px-8">
+      <button
+        type="button"
+        onClick={() => {
+          setStep("welcome");
+        }}
+        className="group inline-flex shrink-0 items-center gap-2 text-left sm:gap-2.5"
+      >
+        <span className="nb-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D0FF00] text-[#111111] sm:h-11 sm:w-11">
+          <Clapperboard className="h-4 w-4 stroke-[2.5] sm:h-5 sm:w-5" aria-hidden="true" />
+        </span>
+        <span>
+          <span
+            style={{ whiteSpace: "nowrap" }}
+            className={`block whitespace-nowrap font-display text-sm uppercase leading-none sm:text-lg ${
+              onDark
+                ? "text-white drop-shadow-[2px_2px_0px_#111111]"
+                : "text-[#111111]"
+            }`}
+          >
+            Movie Recs
+          </span>
+          <span
+            className={`mt-0.5 hidden text-[11px] font-bold sm:block ${
+              onDark ? "text-white/75" : "text-[#4B4F58]"
+            }`}
+          >
+            Stop scrolling. Start watching.
+          </span>
+        </span>
+      </button>
+
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+        <ThemeToggle />
+
+        <button
+          type="button"
+          onClick={handleSurpriseMe}
+          aria-label="Surprise Me"
+          title="Surprise Me"
+          className={`nb-btn inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl text-xs font-extrabold text-[#111111] sm:h-auto sm:w-auto sm:px-3.5 sm:py-2 sm:text-sm ${
+            onDark ? "bg-[#00BCC8]" : "bg-[#D0FF00]"
+          }`}
+        >
+          <Dices className="h-4 w-4 shrink-0 stroke-[2.5]" aria-hidden="true" />
+          <span className="hidden sm:inline">Surprise Me</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          className="nb-btn inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-2.5 text-xs font-extrabold text-[#111111] sm:h-auto sm:px-3.5 sm:py-2 sm:text-sm"
+        >
+          <Bookmark className="h-4 w-4 shrink-0 stroke-[2.5]" aria-hidden="true" />
+          <span>Lists</span>
+          {totalSavedItems > 0 && (
+            <span className="rounded-md bg-[#111111] px-1.5 py-0.5 text-[10px] font-extrabold text-[#D0FF00]">
+              {totalSavedItems}
+            </span>
+          )}
+        </button>
+      </div>
+    </header>
+  );
+
+  return (
+    <>
+      {step === "welcome" ? (
+        <CinematicBackdrop movies={initialBackdrops}>
+          {renderHeader(true)}
+          <WelcomeScreen
+            onStart={() => {
+              setStep(1);
+              if (typeof window !== "undefined") {
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }
+            }}
+          />
+        </CinematicBackdrop>
+      ) : (
+        <div>
+          {renderHeader(false)}
+
+          {step !== "results" ? (
+            <main className="mx-auto w-full max-w-5xl px-3.5 pb-8 pt-14 sm:px-6 sm:pt-10 lg:px-8">
+              {/* Compact Progress Navigation + Visible Reset Button */}
+              <div className="mb-7 flex items-center justify-between gap-2 sm:mb-7 sm:gap-2.5">
+                <nav
+                  aria-label="Discovery steps"
+                  className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0 sm:gap-2"
+                >
+                  {[
+                    {
+                      num: 1 as const,
+                      label: hasPickedMood
+                        ? `1. ${selectedMood.label}`
+                        : "1. Mood",
+                    },
+                    {
+                      num: 2 as const,
+                      label: hasPickedOccasion
+                        ? `2. ${selectedOccasion.label.replace("Watching ", "")}`
+                        : "2. Occasion",
+                    },
+                    {
+                      num: 3 as const,
+                      label: `3. ${selectedDiscovery.label.split(" ")[0]}`,
+                    },
+                  ].map((item) => {
+                    const isCurrent = step === item.num;
+                    const isDone =
+                      (item.num === 1 && hasPickedMood) ||
+                      (item.num === 2 && hasPickedOccasion);
+                    return (
+                      <button
+                        key={item.num}
+                        type="button"
+                        onClick={() => setStep(item.num)}
+                        className={`shrink-0 whitespace-nowrap rounded-xl border-2 border-[#111111] px-2.5 py-1 text-[11px] font-extrabold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
+                          isCurrent
+                            ? "bg-[#111111] text-[#D0FF00] shadow-[3px_3px_0px_#00BCC8]"
+                            : isDone
+                            ? "bg-[#D0FF00] text-[#111111] shadow-[2px_2px_0px_#111111]"
+                            : "bg-white text-[#111111] shadow-[2px_2px_0px_#111111] hover:bg-[#00BCC8]/20"
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </nav>
+
+                <button
+                  type="button"
+                  onClick={handleResetAllSettings}
+                  disabled={!hasCustomSettings}
+                  className="nb-btn inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-white px-2.5 py-1 text-[11px] font-extrabold text-[#111111] hover:bg-[#FF5C8D] hover:text-white disabled:cursor-not-allowed disabled:opacity-45 sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-sm"
+                >
+                  <RotateCcw className="h-3 w-3 stroke-[2.5] sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                  Reset
+                </button>
+              </div>
+
+              {/* STEP 1: MOOD */}
+              {step === 1 && (
+                <section
+                  key="step-1"
+                  className="animate-step"
+                  aria-labelledby="step-mood-heading"
+                >
+                  <div className="mb-6 flex items-start justify-between gap-2.5 sm:mb-6 sm:items-end sm:gap-3">
+                    <div>
+                      <h1
+                        id="step-mood-heading"
+                        className="font-display text-xl uppercase leading-tight text-[#111111] sm:text-4xl"
+                      >
+                        What&apos;s the mood tonight?
+                      </h1>
+                      <p className="mt-1 text-xs font-medium text-[#4B4F58] sm:text-sm">
+                        Pick a vibe to narrow down your watch.
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-lg border-2 border-[#111111] bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#111111] sm:px-2.5 sm:py-1 sm:text-xs">
+                      Step 1 / 3
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 sm:gap-4">
+                    {MOOD_OPTIONS.map((mood) => {
+                      const Icon = MOOD_ICONS[mood.id];
+                      const swatch = MOOD_SWATCH[mood.id];
+                      const isSelected = hasPickedMood && prefs.mood === mood.id;
+
+                      return (
+                        <div key={mood.id} className="relative sm:pt-3">
+                          <div
+                            aria-hidden="true"
+                            className="absolute left-3.5 top-0 hidden h-4 w-20 rounded-t-lg border-[2.5px] border-b-0 border-[#111111] sm:block"
+                            style={{ backgroundColor: swatch.tab }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSelectMood(mood.id)}
+                            className={`nb-card nb-interactive flex h-full w-full flex-col items-center justify-center rounded-2xl px-2 py-4.5 text-center sm:items-start sm:justify-between sm:p-5 sm:text-left ${
+                              isSelected ? "bg-[#D0FF00]!" : "bg-white"
+                            }`}
+                          >
+                            <span
+                              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border-2 border-[#111111] text-[#111111]"
+                              style={{
+                                backgroundColor: isSelected
+                                  ? "#FFFFFF"
+                                  : swatch.iconBg,
+                              }}
+                            >
+                              <Icon
+                                className="h-5 w-5 stroke-[2.4]"
+                                aria-hidden="true"
+                              />
+                            </span>
+
+                            <div className="mt-3 sm:mt-5">
+                              <span className="block text-xs font-extrabold leading-tight text-[#111111] sm:text-lg">
+                                {mood.label}
+                              </span>
+                              <span className="mt-1 hidden text-xs font-medium leading-snug text-[#4B4F58] sm:block">
+                                {mood.tagline}
+                              </span>
+                            </div>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Quick shortcut bar below the mood grid */}
+                  <div className="mt-6 flex items-center justify-between gap-3 rounded-2xl border-2 border-[#111111] bg-white px-4 py-3 shadow-[3px_3px_0px_#111111] sm:mt-7">
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-[#111111] sm:text-sm">
+                        Can&apos;t decide on a mood?
+                      </p>
+                      <p className="text-[11px] font-medium text-[#4B4F58] sm:text-xs">
+                        Let us spin up 3 great picks right away.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSurpriseMe}
+                      className="nb-btn inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#00BCC8] px-3.5 py-2 text-xs font-extrabold text-[#111111] sm:text-sm"
+                    >
+                      <Dices className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
+                      Surprise Me
+                    </button>
+                  </div>
+                </section>
+              )}
+
+              {/* STEP 2: VIEWING OCCASION */}
+              {step === 2 && (
+                <section
+                  key="step-2"
+                  className="animate-step"
+                  aria-labelledby="step-occasion-heading"
+                >
+                  <div className="mb-4 flex items-start justify-between gap-2.5 sm:mb-5 sm:items-end sm:gap-3">
+                    <div>
+                      <h1
+                        id="step-occasion-heading"
+                        className="font-display text-xl uppercase leading-tight text-[#111111] sm:text-4xl"
+                      >
+                        Who&apos;s watching with you?
+                      </h1>
+                      <p className="mt-1 text-xs font-medium text-[#4B4F58] sm:text-sm">
+                        We&apos;ll tune the tone for your crowd.
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-lg border-2 border-[#111111] bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#111111] sm:px-2.5 sm:py-1 sm:text-xs">
+                      Step 2 / 3
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+                    {OCCASION_OPTIONS.map((occ) => {
+                      const Icon = OCCASION_ICONS[occ.id];
+                      const swatch = OCCASION_SWATCH[occ.id];
+                      const isSelected =
+                        hasPickedOccasion && prefs.occasion === occ.id;
+
+                      return (
+                        <div key={occ.id} className="relative pt-2.5 sm:pt-3">
+                          <div
+                            aria-hidden="true"
+                            className="absolute left-3.5 top-0 h-3.5 w-20 rounded-t-lg border-[2.5px] border-b-0 border-[#111111] sm:left-4 sm:h-4 sm:w-24"
+                            style={{ backgroundColor: swatch }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSelectOccasion(occ.id)}
+                            className={`nb-card nb-interactive flex w-full items-center gap-3.5 rounded-2xl p-4 text-left sm:gap-4 sm:p-6 ${
+                              isSelected ? "bg-[#D0FF00]!" : "bg-white"
+                            }`}
+                          >
+                            <span
+                              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#111111] text-[#111111] sm:h-13 sm:w-13"
+                              style={{
+                                backgroundColor: isSelected ? "#FFFFFF" : swatch,
+                              }}
+                            >
+                              <Icon
+                                className="h-5 w-5 stroke-[2.4] sm:h-6 sm:w-6"
+                                aria-hidden="true"
+                              />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <span className="block text-base font-extrabold text-[#111111] sm:text-lg">
+                                {occ.label}
+                              </span>
+                              <span className="mt-0.5 block text-xs font-medium text-[#4B4F58] sm:text-sm">
+                                {occ.description}
+                              </span>
+                            </div>
+                            <ArrowRight
+                              className="h-4 w-4 shrink-0 stroke-[2.5] text-[#111111] sm:h-5 sm:w-5"
+                              aria-hidden="true"
+                            />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-5">
+                    <button
+                      type="button"
+                      onClick={() => setStep(1)}
+                      className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-[#111111]"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      Back to mood
+                    </button>
+                  </div>
+                </section>
+              )}
+
+              {/* STEP 3: DISCOVERY MODE + OPTIONAL FILTERS */}
+              {step === 3 && (
+                <section
+                  key="step-3"
+                  className="animate-step"
+                  aria-labelledby="step-discovery-heading"
+                >
+                  <div className="mb-4 flex items-start justify-between gap-2.5 sm:mb-5 sm:items-end sm:gap-3">
+                    <div>
+                      <h1
+                        id="step-discovery-heading"
+                        className="font-display text-xl uppercase leading-tight text-[#111111] sm:text-4xl"
+                      >
+                        How adventurous should we get?
+                      </h1>
+                      <p className="mt-1 text-xs font-medium text-[#4B4F58] sm:text-sm">
+                        Pick popular hits or hidden gems, plus optional filters.
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-lg border-2 border-[#111111] bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#111111] sm:px-2.5 sm:py-1 sm:text-xs">
+                      Step 3 / 3
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+                    {DISCOVERY_OPTIONS.map((opt) => {
+                      const Icon = DISCOVERY_ICONS[opt.id];
+                      const swatch = DISCOVERY_SWATCH[opt.id];
+                      const isSelected = prefs.discoveryMode === opt.id;
+                      return (
+                        <div key={opt.id} className="relative pt-2.5 sm:pt-3">
+                          <div
+                            aria-hidden="true"
+                            className="absolute left-3.5 top-0 h-3.5 w-20 rounded-t-lg border-[2.5px] border-b-0 border-[#111111] sm:left-4 sm:h-4 sm:w-24"
+                            style={{ backgroundColor: swatch }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPrefs((p) => ({ ...p, discoveryMode: opt.id }))
+                            }
+                            className={`nb-card nb-interactive flex h-full w-full flex-row items-center gap-3.5 rounded-2xl p-3.5 text-left sm:flex-col sm:items-stretch sm:justify-between sm:gap-0 sm:p-5 ${
+                              isSelected ? "bg-[#D0FF00]!" : "bg-white"
+                            }`}
+                          >
+                            <div className="flex shrink-0 items-center justify-between gap-2">
+                              <span
+                                className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#111111] text-[#111111] sm:h-11 sm:w-11"
+                                style={{
+                                  backgroundColor: isSelected
+                                    ? "#FFFFFF"
+                                    : swatch,
+                                }}
+                              >
+                                <Icon
+                                  className="h-5 w-5 stroke-[2.4]"
+                                  aria-hidden="true"
+                                />
+                              </span>
+                              <span className="hidden rounded-full border-2 border-[#111111] bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-[#111111] sm:inline-block">
+                                {opt.badge}
+                              </span>
+                            </div>
+                            <div className="min-w-0 flex-1 sm:mt-5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="block text-base font-extrabold text-[#111111] sm:text-lg">
+                                  {opt.label}
+                                </span>
+                                <span className="shrink-0 rounded-full border-2 border-[#111111] bg-white px-2 py-0.5 text-[10px] font-extrabold text-[#111111] sm:hidden">
+                                  {opt.badge}
+                                </span>
+                              </div>
+                              <span className="mt-0.5 block text-xs font-medium leading-snug text-[#4B4F58] sm:mt-1 sm:leading-relaxed">
+                                {opt.tagline}
+                              </span>
+                            </div>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Simple Format Pills: Movies / Anime / Cartoons / All */}
+                  <div className="mt-5 flex flex-wrap items-center gap-2">
+                    <span className="mr-1 text-xs font-extrabold uppercase tracking-wider text-[#4B4F58]">
+                      Show me:
+                    </span>
+                    {FORMAT_OPTIONS.map((opt) => {
+                      const active = (prefs.format ?? "movies") === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            setPrefs((p) => ({ ...p, format: opt.id }))
+                          }
+                          className={`rounded-full border-2 border-[#111111] px-4 py-1.5 text-xs font-extrabold transition sm:text-sm ${
+                            active
+                              ? "bg-[#D0FF00] text-[#111111] shadow-[2px_2px_0px_#111111]"
+                              : "bg-white text-[#111111] hover:bg-[#00BCC8]/20"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Optional Filters Accordion */}
+                  <div className="nb-card mt-4 rounded-2xl">
+                    <button
+                      type="button"
+                      onClick={() => setShowFilters((v) => !v)}
+                      aria-expanded={showFilters}
+                      className="flex w-full items-center justify-between px-5 py-4 text-left"
+                    >
+                      <span className="inline-flex flex-wrap items-center gap-2 text-sm font-extrabold text-[#111111]">
+                        <SlidersHorizontal
+                          className="h-4 w-4 text-[#008C96]"
+                          aria-hidden="true"
+                        />
+                        Optional filters
+                        <span className="text-xs font-medium text-[#4B4F58]">
+                          (Language, runtime, era)
+                        </span>
+                        {activeFilterCount > 0 && (
+                          <span className="rounded-full border-2 border-[#111111] bg-[#00BCC8] px-2 py-0.5 text-xs font-extrabold text-[#111111]">
+                            {activeFilterCount} active
+                          </span>
+                        )}
+                      </span>
+                      {showFilters ? (
+                        <ChevronUp className="h-4 w-4 text-[#111111]" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 text-[#111111]" />
+                      )}
+                    </button>
+
+                    {showFilters && (
+                      <div className="grid gap-4 border-t-2 border-[#111111] px-5 py-5 sm:grid-cols-2">
+                        <div className="sm:col-span-2">
+                          <label
+                            htmlFor="filter-language"
+                            className="mb-1.5 block text-xs font-extrabold uppercase tracking-wider text-[#111111]"
+                          >
+                            Language
+                          </label>
+                          <select
+                            id="filter-language"
+                            value={prefs.language}
+                            onChange={(e) =>
+                              setPrefs((p) => ({
+                                ...p,
+                                language: e.target.value,
+                              }))
+                            }
+                            className="w-full rounded-xl border-2 border-[#111111] bg-[#FAFBF7] px-3.5 py-2.5 text-sm font-bold text-[#111111] focus:bg-white focus:outline-none"
+                          >
+                            {LANGUAGE_OPTIONS.map((l) => (
+                              <option key={l.code || "any"} value={l.code}>
+                                {l.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <span className="mb-1.5 block text-xs font-extrabold uppercase tracking-wider text-[#111111]">
+                            Runtime
+                          </span>
+                          <div className="grid grid-cols-2 gap-2">
+                            {RUNTIME_OPTIONS.map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() =>
+                                  setPrefs((p) => ({ ...p, runtime: opt.id }))
+                                }
+                                className={`rounded-xl border-2 border-[#111111] px-3 py-2 text-left text-xs transition ${
+                                  prefs.runtime === opt.id
+                                    ? "bg-[#00BCC8] font-extrabold text-[#111111] shadow-[2px_2px_0px_#111111]"
+                                    : "bg-[#FAFBF7] font-bold text-[#111111] hover:bg-white"
+                                }`}
+                              >
+                                <span className="block">{opt.label}</span>
+                                <span className="text-[11px] opacity-80">
+                                  {opt.hint}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="mb-1.5 block text-xs font-extrabold uppercase tracking-wider text-[#111111]">
+                            Release period
+                          </span>
+                          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                            {RELEASE_PERIOD_OPTIONS.map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() =>
+                                  setPrefs((p) => ({
+                                    ...p,
+                                    releasePeriod: opt.id,
+                                  }))
+                                }
+                                className={`rounded-xl border-2 border-[#111111] px-2.5 py-2 text-left text-xs transition ${
+                                  prefs.releasePeriod === opt.id
+                                    ? "bg-[#00BCC8] font-extrabold text-[#111111] shadow-[2px_2px_0px_#111111]"
+                                    : "bg-[#FAFBF7] font-bold text-[#111111] hover:bg-white"
+                                }`}
+                              >
+                                <span className="block">{opt.label}</span>
+                                <span className="text-[10px] opacity-80">
+                                  {opt.hint}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {activeFilterCount > 0 && (
+                          <div className="sm:col-span-2">
+                            <button
+                              type="button"
+                              onClick={resetOptionalFilters}
+                              className="text-xs font-extrabold text-[#111111] underline decoration-2 underline-offset-4 hover:text-[#008C96]"
+                            >
+                              Clear optional filters
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Primary Action Row */}
+                  <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setStep(2)}
+                      className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-3 text-sm font-extrabold text-[#111111]"
+                    >
+                      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                      Back
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleGetPicks}
+                      className="nb-btn inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#D0FF00] px-7 py-3.5 font-display text-base uppercase text-[#111111] sm:flex-none"
+                    >
+                      <Sparkles
+                        className="h-5 w-5 stroke-[2.5]"
+                        aria-hidden="true"
+                      />
+                      Get My 3 Picks
+                    </button>
+                  </div>
+                </section>
+              )}
+            </main>
+          ) : (
+            /* RESULTS VIEW */
+            <main className="mx-auto w-full max-w-5xl px-3.5 pb-8 pt-12 sm:px-6 sm:pt-10 lg:px-8">
+            <section
+              key="step-results"
+              className="animate-step"
+              aria-label="Movie recommendations"
+            >
+              <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold">
+                    {isSimilarView ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[#111111] bg-[#111111] px-3 py-1 text-[#D0FF00]">
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        SAME-VIBE SPOTLIGHT
+                      </span>
+                    ) : (
+                      <>
+                        <span className="rounded-lg border-2 border-[#111111] bg-[#D0FF00] px-3 py-1 text-[#111111]">
+                          {selectedMood.label}
+                        </span>
+                        <span className="rounded-lg border-2 border-[#111111] bg-white px-3 py-1 text-[#111111]">
+                          {selectedOccasion.label}
+                        </span>
+                        <span className="rounded-lg border-2 border-[#111111] bg-[#00BCC8] px-3 py-1 text-[#111111]">
+                          {selectedDiscovery.label}
+                        </span>
+                        {prefs.format && prefs.format !== "movies" && (
+                          <span className="rounded-lg border-2 border-[#111111] bg-[#FF5C8D] px-3 py-1 text-white">
+                            {FORMAT_OPTIONS.find((f) => f.id === prefs.format)?.label}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+                  <h1 className="mt-3 font-display text-2xl uppercase leading-tight text-[#111111] sm:text-4xl">
+                    {isSimilarView && similarAnchor
+                      ? `More Like ${similarAnchor.title}`
+                      : "Your 3 Movie Picks"}
+                  </h1>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleFindAnother}
+                    disabled={activeLoading}
+                    className={`nb-btn inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold text-[#111111] disabled:opacity-60 sm:flex-none sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm ${
+                      isSimilarView ? "bg-[#D0FF00]" : "bg-[#00BCC8]"
+                    }`}
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 stroke-[2.5] sm:h-4 sm:w-4 ${
+                        activeLoading ? "animate-spin" : ""
+                      }`}
+                      aria-hidden="true"
+                    />
+                    {isSimilarView ? "Next Similar Pick" : "Refresh All 3"}
+                  </button>
+
+                  {!isSimilarView && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStep(3);
+                      }}
+                      className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-extrabold text-[#111111] sm:px-4 sm:py-2.5 sm:text-sm"
+                    >
+                      <SlidersHorizontal
+                        className="h-3.5 w-3.5 sm:h-4 sm:w-4"
+                        aria-hidden="true"
+                      />
+                      Tune
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleResetAllSettings}
+                    className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-extrabold text-[#111111] hover:bg-[#FF5C8D] hover:text-white sm:px-4 sm:py-2.5 sm:text-sm"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 stroke-[2.5] sm:h-4 sm:w-4" aria-hidden="true" />
+                    Reset
+                  </button>
+                </div>
+              </div>
+
+              {/* Neo-Brutalist Folder Tabs when "More Like This" is open */}
+              {similarAnchor && (
+                <div
+                  role="tablist"
+                  aria-label="Recommendation views"
+                  className="mb-5 flex flex-wrap items-center gap-2"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!isSimilarView}
+                    onClick={() => setActiveResultTab("main")}
+                    className={`rounded-xl border-2 border-[#111111] px-4 py-2 text-xs font-extrabold transition sm:text-sm ${
+                      !isSimilarView
+                        ? "bg-[#D0FF00] text-[#111111] shadow-[3px_3px_0px_#111111]"
+                        : "bg-white text-[#111111] hover:bg-[#FAFBF7]"
+                    }`}
+                  >
+                    Your 3 Picks
+                  </button>
+
+                  <div
+                    className={`inline-flex items-center rounded-xl border-2 border-[#111111] transition ${
+                      isSimilarView
+                        ? "bg-[#00BCC8] text-[#111111] shadow-[3px_3px_0px_#111111]"
+                        : "bg-white text-[#111111] hover:bg-[#FAFBF7]"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={isSimilarView}
+                      onClick={() => setActiveResultTab("similar")}
+                      className="inline-flex items-center gap-1.5 py-2 pl-3.5 pr-2 text-xs font-extrabold sm:text-sm"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="max-w-[180px] truncate sm:max-w-none">
+                        More Like {similarAnchor.title}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSimilarAnchor(null);
+                        setSimilarMovies([]);
+                        setActiveResultTab("main");
+                      }}
+                      aria-label={`Close More Like ${similarAnchor.title} tab`}
+                      className="mr-1.5 rounded-lg p-1 text-[#111111] transition hover:bg-black/10"
+                    >
+                      <X className="h-3.5 w-3.5 stroke-[2.5]" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Notices */}
+              {!isSimilarView && (relaxationNotice || apiNotice) && !activeLoading && (
+                <div className="mb-5 space-y-2">
+                  {relaxationNotice && (
+                    <div className="flex items-start gap-2.5 rounded-2xl border-2 border-[#111111] bg-[#00BCC8]/20 px-4 py-3 text-xs font-bold text-[#111111] sm:text-sm">
+                      <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>{relaxationNotice}</span>
+                    </div>
+                  )}
+                  {apiNotice && (
+                    <div className="flex items-start gap-2.5 rounded-2xl border-2 border-[#111111] bg-[#D0FF00]/35 px-4 py-3 text-xs font-bold text-[#111111] sm:text-sm">
+                      <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>{apiNotice}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Loading State */}
+              {activeLoading && (
+                <CinemaLoader
+                  mode={isSimilarView ? "similar" : "main"}
+                  anchorTitle={similarAnchor?.title}
+                />
+              )}
+
+              {/* Empty State Recovery */}
+              {!activeLoading && activeMovies.length === 0 && (
+                <div className="nb-card-lg rounded-3xl px-6 py-12 text-center">
+                  <p className="font-display text-xl uppercase text-[#111111]">
+                    {isSimilarView
+                      ? "No more close tonal matches left!"
+                      : "You've seen or skipped every match in this pool!"}
+                  </p>
+                  <p className="mx-auto mt-2 max-w-md text-sm font-medium text-[#4B4F58]">
+                    {isSimilarView
+                      ? "Switch back to Your 3 Picks or refresh for another angle."
+                      : "Reset your optional filters, try a different vibe, or review your watched/hidden lists to bring movies back."}
+                  </p>
+                  <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                    {isSimilarView ? (
+                      <button
+                        type="button"
+                        onClick={() => setActiveResultTab("main")}
+                        className="nb-btn inline-flex items-center gap-2 rounded-xl bg-[#D0FF00] px-5 py-2.5 text-sm font-extrabold text-[#111111]"
+                      >
+                        Back to Your 3 Picks
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={resetOptionalFilters}
+                          className="nb-btn inline-flex items-center gap-2 rounded-xl bg-[#D0FF00] px-5 py-2.5 text-sm font-extrabold text-[#111111]"
+                        >
+                          <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                          Reset Filters
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSurpriseMe}
+                          className="nb-btn inline-flex items-center gap-2 rounded-xl bg-[#00BCC8] px-5 py-2.5 text-sm font-extrabold text-[#111111]"
+                        >
+                          <Dices className="h-4 w-4" aria-hidden="true" />
+                          Surprise Me
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDrawerOpen(true)}
+                          className="nb-btn inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-extrabold text-[#111111]"
+                        >
+                          Manage Watched &amp; Hidden
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Recommendations Layout: Single Highlighted Spotlight for Similar, or 1 Primary + 2 Alternatives for Main */}
+              {!activeLoading && activeMovies.length > 0 && (
+                <div className="space-y-6">
+                  {isSimilarView ? (
+                    <div className="rounded-[32px] border-[3px] border-[#111111] bg-[#00BCC8] p-3.5 shadow-[6px_6px_0px_#111111] sm:p-5">
+                      <div
+                        className={
+                          replacingMovieId === activeMovies[0].id
+                            ? "pointer-events-none opacity-55 transition-opacity"
+                            : "transition-opacity"
+                        }
+                      >
+                        <MovieResultCard
+                          movie={activeMovies[0]}
+                          isSaved={savedIdSet.has(activeMovies[0].id)}
+                          onWatched={handleWatched}
+                          onNotInterested={handleNotInterested}
+                          onMoreLikeThis={handleMoreLikeThis}
+                          onToggleSave={handleToggleSave}
+                          onCardDisplayed={handleCardDisplayed}
+                          onCardMeaningfulView={handleCardMeaningfulView}
+                          onTrailerClick={handleTrailerClick}
+                          onStreamProviderClick={handleStreamProviderClick}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div
+                        className={
+                          replacingMovieId === activeMovies[0].id
+                            ? "pointer-events-none opacity-55 transition-opacity"
+                            : "transition-opacity"
+                        }
+                      >
+                        <MovieResultCard
+                          movie={activeMovies[0]}
+                          isSaved={savedIdSet.has(activeMovies[0].id)}
+                          onWatched={handleWatched}
+                          onNotInterested={handleNotInterested}
+                          onMoreLikeThis={handleMoreLikeThis}
+                          onToggleSave={handleToggleSave}
+                          onCardDisplayed={handleCardDisplayed}
+                          onCardMeaningfulView={handleCardMeaningfulView}
+                          onTrailerClick={handleTrailerClick}
+                          onStreamProviderClick={handleStreamProviderClick}
+                        />
+                      </div>
+
+                      {activeMovies.length > 1 && (
+                        <div className="grid items-stretch gap-5 md:grid-cols-2">
+                          {activeMovies.slice(1, 3).map((movie) => (
+                            <div
+                              key={movie.id}
+                              className={`h-full ${
+                                replacingMovieId === movie.id
+                                  ? "pointer-events-none opacity-55 transition-opacity"
+                                  : "transition-opacity"
+                              }`}
+                            >
+                              <MovieResultCard
+                                movie={movie}
+                                isSaved={savedIdSet.has(movie.id)}
+                                onWatched={handleWatched}
+                                onNotInterested={handleNotInterested}
+                                onMoreLikeThis={handleMoreLikeThis}
+                                onToggleSave={handleToggleSave}
+                                onCardDisplayed={handleCardDisplayed}
+                                onCardMeaningfulView={handleCardMeaningfulView}
+                                onTrailerClick={handleTrailerClick}
+                                onStreamProviderClick={handleStreamProviderClick}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </section>
+          </main>
+          )}
+        </div>
+      )}
+
+      {/* Crawlable SEO Content & Discreet Footer */}
+      <div className="mx-auto w-full max-w-5xl px-4 pb-12 sm:px-6 lg:px-8">
+        {belowContent}
+
+        <footer className="mt-14 flex flex-col items-center justify-between gap-2 border-t-2 border-[#111111] pt-6 text-center text-xs font-bold text-[#4B4F58] sm:flex-row sm:text-left">
+          <p className="text-[#111111]">
+            Movie Recs — fast, lightweight movie discovery.
+          </p>
+          <p>
+            This product uses the{" "}
+            <a
+              href="https://www.themoviedb.org/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#111111] underline decoration-2 underline-offset-2 hover:text-[#008C96]"
+            >
+              TMDB API
+            </a>{" "}
+            but is not endorsed or certified by TMDB.
+          </p>
+        </footer>
+      </div>
+
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 left-1/2 z-40 w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 rounded-xl border-2 border-[#111111] bg-[#111111] px-4 py-2.5 text-center text-xs font-extrabold text-[#D0FF00] shadow-[4px_4px_0px_#00BCC8] sm:w-auto sm:text-sm"
+        >
+          {toast}
+        </div>
+      )}
+
+      {/* Local Lists Drawer */}
+      <HistoryDrawer
+        open={drawerOpen}
+        userState={userState}
+        onClose={() => setDrawerOpen(false)}
+        onRemoveItem={handleRemoveSaved}
+        onClearList={handleClearList}
+      />
+    </>
+  );
+}

@@ -1,0 +1,73 @@
+import type { Metadata, Viewport } from "next";
+import {
+  buildCanonicalUrl,
+  getProductionSiteUrl,
+  isPreviewDeployment,
+} from "@/lib/site";
+import "./globals.css";
+
+const preview = isPreviewDeployment();
+
+export const metadata: Metadata = {
+  metadataBase: new URL(getProductionSiteUrl()),
+  title: "Movie Suggestions & Movie Recommendations | Movie Recs",
+  description:
+    "Need a movie to watch? Get free movie suggestions and personalised recommendations based on your mood, genres and movie-night preferences. No signup required.",
+  robots: preview
+    ? { index: false, follow: false }
+    : { index: true, follow: true },
+  alternates: {
+    canonical: buildCanonicalUrl("/"),
+  },
+  openGraph: {
+    siteName: "Movie Recs",
+    title: "Movie Suggestions & Movie Recommendations | Movie Recs",
+    description:
+      "Need a movie to watch? Get free movie suggestions and personalised recommendations based on your mood, genres and movie-night preferences. No signup required.",
+    url: buildCanonicalUrl("/"),
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Movie Suggestions & Movie Recommendations | Movie Recs",
+    description:
+      "Need a movie to watch? Get free movie suggestions and personalised recommendations based on your mood, genres and movie-night preferences. No signup required.",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#FAFBF7",
+  width: "device-width",
+  initialScale: 1,
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{if(localStorage.getItem("movie_recs_theme_v1")==="dark"){document.documentElement.dataset.theme="dark";}}catch(e){}})();`,
+          }}
+        />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..700&display=swap"
+        />
+      </head>
+      <body className="paper-canvas antialiased selection:bg-[#D0FF00] selection:text-[#111111]">
+        {children}
+      </body>
+    </html>
+  );
+}
