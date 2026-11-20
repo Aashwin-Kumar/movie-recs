@@ -16,6 +16,10 @@ export function getProductionSiteUrl(): string {
   if (configured && /^https?:\/\//i.test(configured)) {
     return configured.replace(/\/+$/, "");
   }
+  const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (vercelProd) {
+    return `https://${vercelProd.replace(/^https?:\/\//i, "").replace(/\/+$/, "")}`;
+  }
   return DEFAULT_PRODUCTION_URL;
 }
 
