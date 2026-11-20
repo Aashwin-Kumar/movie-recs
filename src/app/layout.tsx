@@ -19,6 +19,9 @@ export const metadata: Metadata = {
   alternates: {
     canonical: buildCanonicalUrl("/"),
   },
+  verification: {
+    google: "wQFHb6y6fZVnGXUQvGI-eOeJl4uZUTsArUd9yeUDVRU",
+  },
   openGraph: {
     siteName: "Movie Recs",
     title: "Movie Suggestions & Movie Recommendations | Movie Recs",
