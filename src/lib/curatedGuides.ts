@@ -63,33 +63,33 @@ const BESPOKE_WHY_WATCH: Record<number, string> = {
   369557:
     "Joyful, soundtrack-packed 1980s Dublin coming-of-age sleeper hit.",
 
-  // Recent (2020s): Modern Crowd-Pleasers, Sci-Fi & Adventures
-  587792:
-    "Smart, endlessly rewatchable sci-fi rom-com that reinvents the time-loop formula.",
-  840430:
-    "Instant modern classic blending dry wit, snowy 1970s nostalgia, and genuine warmth.",
-  718930:
-    "Neon-soaked, hyper-kinetic action comedy aboard a Japanese bullet train.",
-  493529:
-    "Surprisingly witty, big-hearted fantasy heist that plays like a classic adventure romp.",
-  940721:
-    "Sweeping, emotionally grounded monster spectacle that put big-budget blockbusters on notice.",
-  746036:
-    "Breezy, practical-stunt-powered action rom-com built purely for a fun night in.",
+  // Recent (2025-2026): Modern Crowd-Pleasers, Sci-Fi & Adventures
+  687163:
+    "Inventive, big-hearted deep-space sci-fi survival adventure with sharp humor and genuine wonder.",
+  1368337:
+    "Sweeping, big-screen mythic epic built for immersive spectacle and grand adventure.",
+  969681:
+    "Energetic, crowd-pleasing superhero chapter packed with fresh momentum and heart.",
+  1419406:
+    "Slick, critically praised Hong Kong crime-action thriller with razor-sharp set pieces.",
+  1087192:
+    "Soaring live-action fantasy adventure with real emotional warmth and big-screen craft.",
+  1375646:
+    "Gripping South Korean sci-fi thriller that delivers relentless modern tension.",
 
-  // Recent (2020s): Acclaimed Modern Dramas
-  666277:
-    "Tender, devastatingly quiet romance about fate, timing, and the lives we do not live.",
-  915935:
-    "Gripping French courtroom drama that turns a marriage into a riveting forensic puzzle.",
-  965150:
-    "Sun-drenched, quietly shattering memory piece that hits harder the longer you think about it.",
-  502033:
-    "Visceral, Oscar-winning portrait of identity and resilience with unforgettable sound design.",
-  660120:
-    "Sharp, deeply relatable Norwegian portrait of modern love and quarter-life uncertainty.",
-  758866:
-    "Patient, richly rewarding Japanese masterpiece about grief, art, and quiet connection.",
+  // Recent (2025-2026): Acclaimed Modern Dramas
+  858024:
+    "Deeply moving, richly crafted drama about love, loss, and the stories that outlive us.",
+  1208348:
+    "Warm, quietly funny, and unexpectedly tender Tokyo-set drama about human connection.",
+  1330021:
+    "Heartfelt, offbeat drama blending gentle charm, grief, and an unlikely friendship.",
+  1317149:
+    "Inspiring, fiercely human British biographical drama packed with grit and warmth.",
+  1356670:
+    "Taut, empathetic Swiss drama that plays with the gripping urgency of a thriller.",
+  936075:
+    "Ambitious, electric musical biopic capturing the artistry and intensity of a pop icon.",
 
   // Action: High-Octane Standouts
   76341:
@@ -272,12 +272,12 @@ function buildSectionSpecs(): RawSectionSpec[] {
     {
       page: "recent",
       id: "standout-2020s-entertainment",
-      heading: "Modern Crowd-Pleasers, Sci-Fi & Adventures",
+      heading: "New Crowd-Pleasers, Sci-Fi & Adventures (2025-2026)",
       description:
-        "Fresh 2020s releases bringing big energy, sharp humour, and unforgettable world-building to your screen.",
+        "Fresh 2025 and 2026 releases bringing big energy, bold sci-fi, and unforgettable world-building to your screen.",
       limit: 6,
-      // Palm Springs, The Holdovers, Bullet Train, D&D: Honor Among Thieves, Godzilla Minus One, The Fall Guy
-      pinnedTmdbIds: [587792, 840430, 718930, 493529, 940721, 746036],
+      // Project Hail Mary (2026), The Odyssey (2026), Spider-Man: Brand New Day (2026), The Shadow's Edge (2025), How to Train Your Dragon (2025), Colony (2026)
+      pinnedTmdbIds: [687163, 1368337, 969681, 1419406, 1087192, 1375646],
       fallback: fallbackRecent.slice(0, 8),
       buildWhyWatch: (m) =>
         BESPOKE_WHY_WATCH[m.id] ??
@@ -289,12 +289,12 @@ function buildSectionSpecs(): RawSectionSpec[] {
     {
       page: "recent",
       id: "acclaimed-2020s-dramas",
-      heading: "Acclaimed Modern Dramas",
+      heading: "Acclaimed New Dramas (2025-2026)",
       description:
-        "Thoughtful, deeply human contemporary films that stay with you long after the credits roll.",
+        "Thoughtful, deeply human recent films from 2025 and 2026 that stay with you long after the credits roll.",
       limit: 6,
-      // Past Lives, Anatomy of a Fall, Aftersun, Sound of Metal, The Worst Person in the World, Drive My Car
-      pinnedTmdbIds: [666277, 915935, 965150, 502033, 660120, 758866],
+      // Hamnet (2025), Rental Family (2025), Remarkably Bright Creatures (2026), I Swear (2025), Late Shift (2025), Michael (2026)
+      pinnedTmdbIds: [858024, 1208348, 1330021, 1317149, 1356670, 936075],
       fallback: fallbackRecent.slice(6, 16),
       buildWhyWatch: (m) =>
         BESPOKE_WHY_WATCH[m.id] ??

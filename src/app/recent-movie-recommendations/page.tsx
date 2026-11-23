@@ -6,16 +6,16 @@ import { buildCanonicalUrl } from "@/lib/site";
 const PAGE_PATH = "/recent-movie-recommendations";
 
 export const metadata: Metadata = {
-  title: "Recent Movie Recommendations (2020s) | Movie Recs",
+  title: "Recent Movie Recommendations (2025-2026) | Movie Recs",
   description:
-    "Explore standout recent movie recommendations from the 2020s, including acclaimed dramas, sharp comedies, bold sci-fi, and modern crowd-pleasers worth watching tonight.",
+    "Explore standout new movie recommendations from 2025 and 2026, including acclaimed dramas, bold sci-fi, gripping thrillers, and crowd-pleasers worth watching tonight.",
   alternates: {
     canonical: buildCanonicalUrl(PAGE_PATH),
   },
   openGraph: {
-    title: "Recent Movie Recommendations (2020s) | Movie Recs",
+    title: "Recent Movie Recommendations (2025-2026) | Movie Recs",
     description:
-      "Modern film recommendations from the 2020s across comedy, sci-fi, adventure, and acclaimed dramas.",
+      "Fresh film recommendations from 2025 and 2026 across sci-fi, adventure, thrillers, and acclaimed dramas.",
     url: buildCanonicalUrl(PAGE_PATH),
     type: "website",
   },
@@ -27,12 +27,12 @@ export default async function RecentMovieRecommendationsPage() {
   return (
     <LandingPageShell
       currentPath={PAGE_PATH}
-      eyebrow="2020s Picks"
+      eyebrow="2025-2026 Picks"
       h1="Recent Movie Recommendations"
-      intro="Want something fresh rather than a decades-old classic? Here are our favourite recent movie suggestions from the 2020s, spanning inventive sci-fi, sharp comedies, bold adventures, and acclaimed modern dramas."
+      intro="Want something brand new rather than an older classic? Here are our standout recent movie recommendations from 2025 and 2026, spanning inventive sci-fi, big-screen adventures, gripping international thrillers, and acclaimed new dramas."
       sections={sections}
       ctaHeading="Filter by release era in the recommender"
-      ctaDescription="Open Movie Recs, expand Optional Filters, and choose Recent (2020–now) alongside your mood to get three personalised picks."
+      ctaDescription="Open Movie Recs, expand Optional Filters, and choose Recent alongside your mood to get three personalised picks."
     />
   );
 }
