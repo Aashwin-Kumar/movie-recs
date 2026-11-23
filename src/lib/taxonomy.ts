@@ -231,8 +231,8 @@ export const GENRE_NAME_TO_ID: Record<string, number> = Object.fromEntries(
 );
 
 export const LANGUAGE_OPTIONS = [
+  { code: "en", label: "English (Default)" },
   { code: "", label: "Any language" },
-  { code: "en", label: "English" },
   { code: "ko", label: "Korean" },
   { code: "ja", label: "Japanese" },
   { code: "es", label: "Spanish" },
@@ -244,7 +244,10 @@ export const LANGUAGE_OPTIONS = [
 
 export const LANGUAGE_LABEL_MAP: Record<string, string> = {
   ...Object.fromEntries(
-    LANGUAGE_OPTIONS.filter((l) => l.code).map((l) => [l.code, l.label])
+    LANGUAGE_OPTIONS.filter((l) => l.code).map((l) => [
+      l.code,
+      l.label.replace(" (Default)", ""),
+    ])
   ),
   ta: "Tamil",
   te: "Telugu",

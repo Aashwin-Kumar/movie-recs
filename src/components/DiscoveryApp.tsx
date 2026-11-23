@@ -99,7 +99,7 @@ const DEFAULT_PREFS: RecommendationPreferences = {
   discoveryMode: "balanced",
   format: "movies",
   genre: "",
-  language: "",
+  language: "en",
   runtime: "any",
   releasePeriod: "any",
 };
@@ -221,10 +221,12 @@ export function DiscoveryApp({
               savedFormat === "all"
             ? savedFormat
             : "movies";
+      const savedLang = loaded.lastPreferences.language;
       setPrefs((prev) => ({
         ...prev,
         ...loaded.lastPreferences,
         format: normalizedFormat,
+        language: savedLang && savedLang.trim().length > 0 ? savedLang : "en",
         genre: "",
       }));
     }
@@ -248,7 +250,7 @@ export function DiscoveryApp({
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
-    if (prefs.language) count++;
+    if (prefs.language !== "en") count++;
     if (prefs.runtime !== "any") count++;
     if (prefs.releasePeriod !== "any") count++;
     return count;
@@ -441,7 +443,7 @@ export function DiscoveryApp({
       mood: randomMood,
       discoveryMode: randomDiscovery,
       genre: "",
-      language: "",
+      language: "en",
       runtime: "any",
       releasePeriod: "any",
     };
@@ -895,7 +897,7 @@ export function DiscoveryApp({
     const cleared: RecommendationPreferences = {
       ...prefs,
       genre: "",
-      language: "",
+      language: "en",
       runtime: "any",
       releasePeriod: "any",
     };

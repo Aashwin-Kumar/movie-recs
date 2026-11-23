@@ -150,7 +150,7 @@ function sanitizeRequest(raw: Partial<RecommendationRequest>): RecommendationReq
       : "movies",
     genre: typeof raw.genre === "string" ? raw.genre.trim().slice(0, 40) : "",
     language:
-      typeof raw.language === "string" ? raw.language.trim().slice(0, 10) : "",
+      typeof raw.language === "string" ? raw.language.trim().slice(0, 10) : "en",
     runtime: VALID_RUNTIME.has(raw.runtime as RuntimePreference)
       ? (raw.runtime as RuntimePreference)
       : "any",
