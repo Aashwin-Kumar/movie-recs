@@ -1021,3 +1021,111 @@ export async function fetchCuratedGuideList(
 
   return fallback.slice(0, limit);
 }
+
+interface TmdbMovieByIdResponse {
+  id: number;
+  title: string;
+  overview: string;
+  release_date?: string;
+  vote_average?: number;
+  vote_count?: number;
+  popularity?: number;
+  original_language?: string;
+  poster_path?: string | null;
+  backdrop_path?: string | null;
+  runtime?: number | null;
+  genres?: Array<{ id: number; name: string }>;
+  videos?: {
+    results?: Array<{
+      key: string;
+      site: string;
+      type: string;
+      official?: boolean;
+    }>;
+  };
+}
+
+/**
+ * Fetches specific hand-picked TMDB movies by ID in exact order (cached 24h in Next.js Data Cache),
+ * including real posters, runtimes, ratings, and official YouTube trailers.
+ */
+export async function fetchCuratedMoviesByIds(
+  ids: number[],
+  fallback: MovieRecord[]
+): Promise<MovieRecord[]> {
+  if (!isTmdbConfigured() || Date.now() < tmdbCircuitOpenUntil || ids.length === 0) {
+    return fallback.slice(0, ids.length || 3);
+  }
+
+  try {
+    const fetched = await Promise.all(
+      ids.map(async (id): Promise<MovieRecord | null> => {
+        try {
+          const data = await tmdbFetchJson<TmdbMovieByIdResponse>(
+            `/movie/${id}`,
+            {
+              language: "en-US",
+              append_to_response: "videos",
+            },
+            DETAIL_REVALIDATE_SEC
+          );
+
+          if (!data?.id || !data.title) return null;
+          const releaseYear = Number(data.release_date?.slice(0, 4)) || 2000;
+          const genreIds = (data.genres ?? []).map((g) => g.id);
+          const genres = (data.genres ?? []).map((g) => g.name);
+
+          const videos = data.videos?.results ?? [];
+          const ytTrailer =
+            videos.find(
+              (v) => v.site === "YouTube" && v.type === "Trailer" && v.official
+            ) ??
+            videos.find((v) => v.site === "YouTube" && v.type === "Trailer") ??
+            videos.find((v) => v.site === "YouTube");
+
+          const trailerUrl = ytTrailer
+            ? `https://www.youtube.com/watch?v=${ytTrailer.key}`
+            : `https://www.youtube.com/results?search_query=${encodeURIComponent(
+                `${data.title} ${releaseYear} official trailer`
+              )}`;
+
+          return {
+            id: data.id,
+            title: data.title,
+            releaseYear,
+            runtime: typeof data.runtime === "number" && data.runtime > 0 ? data.runtime : null,
+            genres: genres.length > 0 ? genres : ["Drama"],
+            genreIds,
+            language: data.original_language || "en",
+            rating:
+              typeof data.vote_average === "number" && data.vote_average > 0
+                ? Math.round(data.vote_average * 10) / 10
+                : null,
+            voteCount: data.vote_count ?? 0,
+            popularity: data.popularity ?? 0,
+            overview: data.overview || "",
+            posterUrl: data.poster_path
+              ? `${TMDB_IMAGE_BASE}/w500${data.poster_path}`
+              : null,
+            backdropUrl: data.backdrop_path
+              ? `${TMDB_IMAGE_BASE}/w1280${data.backdrop_path}`
+              : null,
+            trailerUrl,
+            source: "tmdb",
+          };
+        } catch {
+          return null;
+        }
+      })
+    );
+
+    const valid = fetched.filter((m): m is MovieRecord => m !== null);
+    if (valid.length > 0) {
+      return valid;
+    }
+  } catch {
+    // Graceful fallback
+  }
+
+  return fallback.slice(0, ids.length);
+}

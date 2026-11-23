@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { FALLBACK_MOVIES } from "@/data/fallbackMovies";
 import { LandingPageShell } from "@/components/LandingPageShell";
 import { buildCanonicalUrl } from "@/lib/site";
-import { fetchCuratedGuideList } from "@/lib/tmdb";
+import { fetchCuratedGuideList, fetchCuratedMoviesByIds } from "@/lib/tmdb";
 import type { MoodId, MovieRecord } from "@/types/movie";
 
 const PAGE_PATH = "/mood-movie-recommendations";
@@ -32,6 +32,7 @@ const MOOD_SECTIONS: Array<{
   heading: string;
   description: string;
   reasonPrefix: string;
+  pinnedTmdbIds?: number[];
   tmdbParams: Record<string, string>;
 }> = [
   {
@@ -40,6 +41,8 @@ const MOOD_SECTIONS: Array<{
     description:
       "Sharp comedies and witty crowd-pleasers when you want to unwind without heavy drama.",
     reasonPrefix: "Delivers crisp comedic timing and zero-stress energy",
+    // The 40-Year-Old Virgin (2005), Pineapple Express (2008), Yes Man (2008)
+    pinnedTmdbIds: [6957, 10189, 10201],
     tmdbParams: {
       with_genres: "35",
       without_genres: "16,27",
@@ -66,6 +69,8 @@ const MOOD_SECTIONS: Array<{
     description:
       "Clever sci-fi and puzzle-box mysteries that reward close attention and spark late-night debates.",
     reasonPrefix: "Built around an inventive concept that keeps you guessing",
+    // The Score (2001), The Prestige (2006), Memento (2000)
+    pinnedTmdbIds: [11371, 1124, 77],
     tmdbParams: {
       with_genres: "878,9648",
       without_genres: "16",
@@ -79,6 +84,8 @@ const MOOD_SECTIONS: Array<{
     description:
       "Slow-burn tension, razor-sharp whodunits, and edge-of-your-seat thrillers.",
     reasonPrefix: "Tightly paced suspense that holds your attention from scene one",
+    // Primal Fear (1996), Where the Crawdads Sing (2022), The Sixth Sense (1999)
+    pinnedTmdbIds: [1592, 682507, 745],
     tmdbParams: {
       with_genres: "53,9648",
       without_genres: "16",
@@ -104,11 +111,16 @@ const MOOD_SECTIONS: Array<{
 export default async function MoodMovieRecommendationsPage() {
   const sections = await Promise.all(
     MOOD_SECTIONS.map(async (sec) => {
-      const movies = await fetchCuratedGuideList(
-        sec.tmdbParams,
-        3,
-        fallbackForMood(sec.id, 3)
-      );
+      const movies = sec.pinnedTmdbIds
+        ? await fetchCuratedMoviesByIds(
+            sec.pinnedTmdbIds,
+            fallbackForMood(sec.id, 3)
+          )
+        : await fetchCuratedGuideList(
+            sec.tmdbParams,
+            3,
+            fallbackForMood(sec.id, 3)
+          );
       return {
         id: sec.id,
         heading: sec.heading,
