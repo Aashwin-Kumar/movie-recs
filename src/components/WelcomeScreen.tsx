@@ -1,11 +1,17 @@
 "use client";
 
-import { ArrowRight, Bookmark, Check } from "lucide-react";
+import {
+  Bookmark,
+  Fingerprint,
+  Gift,
+  MoveRight,
+  UserRoundX,
+} from "lucide-react";
 
 const TRUST_INDICATORS = [
-  "Completely free",
-  "No signup",
-  "No account required",
+  { label: "Completely free", icon: Gift },
+  { label: "No signup", icon: UserRoundX },
+  { label: "No account required", icon: Fingerprint },
 ] as const;
 
 interface WelcomeScreenProps {
@@ -49,7 +55,7 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
         aria-label="Key benefits"
         className="mt-5 flex flex-wrap items-center justify-center gap-2 sm:mt-6 sm:gap-2.5"
       >
-        {TRUST_INDICATORS.map((item, index) => {
+        {TRUST_INDICATORS.map(({ label, icon: Icon }, index) => {
           const pillBg =
             index === 0
               ? "bg-white"
@@ -58,25 +64,33 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
                 : "bg-[#FF5C8D] text-white";
           return (
             <li
-              key={item}
+              key={label}
               className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[#111111] px-3 py-1 text-xs font-extrabold text-[#111111] shadow-[2px_2px_0px_#111111] sm:px-3.5 sm:text-sm ${pillBg}`}
             >
-              <Check className="h-3.5 w-3.5 shrink-0 stroke-[3]" aria-hidden="true" />
-              <span>{item}</span>
+              <Icon
+                className="h-3.5 w-3.5 shrink-0"
+                strokeWidth={1.9}
+                aria-hidden="true"
+              />
+              <span>{label}</span>
             </li>
           );
         })}
       </ul>
 
       {/* Primary CTA */}
-      <div className="mt-7 flex w-full flex-col items-center gap-3 sm:mt-8">
+      <div className="mt-8 flex w-full flex-col items-center gap-3.5 sm:mt-9">
         <button
           type="button"
           onClick={onStart}
-          className="nb-btn inline-flex w-full max-w-xs items-center justify-center gap-2.5 rounded-2xl bg-[#D0FF00] px-6 py-4 font-display text-base uppercase text-[#111111] sm:w-auto sm:max-w-none sm:px-10 sm:py-5 sm:text-xl"
+          className="hero-cta nb-btn group inline-flex w-full max-w-xs cursor-pointer items-center justify-center gap-3 rounded-2xl bg-[#D0FF00] px-7 py-4 font-display text-base uppercase text-[#111111] sm:w-auto sm:max-w-none sm:px-11 sm:py-5 sm:text-xl"
         >
           <span>FIND MY NEXT MOVIE</span>
-          <ArrowRight className="h-5 w-5 shrink-0 stroke-[3]" aria-hidden="true" />
+          <MoveRight
+            className="h-5 w-5 shrink-0 transition-transform duration-200 group-hover:translate-x-1.5 sm:h-6 sm:w-6"
+            strokeWidth={2.5}
+            aria-hidden="true"
+          />
         </button>
 
         {/* Supporting Tagline */}
@@ -85,16 +99,18 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
         </p>
       </div>
 
-      {/* Watchlist Message */}
-      <div className="mt-6 flex w-full max-w-md items-center gap-3 rounded-2xl border-2 border-[#111111] bg-white/95 px-4 py-3 text-left text-xs font-bold leading-snug text-[#111111] shadow-[3px_3px_0px_#111111] sm:mt-7 sm:w-auto sm:max-w-none sm:px-4 sm:py-2.5 sm:text-sm">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2 border-[#111111] bg-[#00BCC8] text-[#111111]">
-          <Bookmark className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
-        </span>
+      {/* Subtle Secondary Watchlist Info */}
+      <p className="mt-5 inline-flex max-w-md items-center justify-center gap-2 text-xs font-medium leading-relaxed text-white/65 sm:mt-6 sm:max-w-none sm:text-sm">
+        <Bookmark
+          className="h-3.5 w-3.5 shrink-0 text-white/75"
+          strokeWidth={1.75}
+          aria-hidden="true"
+        />
         <span>
           Found something you love? Save it to your watchlist and enjoy it
           later.
         </span>
-      </div>
+      </p>
     </section>
   );
 }
