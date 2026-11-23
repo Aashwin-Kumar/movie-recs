@@ -1129,3 +1129,23 @@ export async function fetchCuratedMoviesByIds(
 
   return fallback.slice(0, ids.length);
 }
+
+/**
+ * Guarantees zero duplicate movies across multiple sections on the same curated guide page.
+ * Preserves section order and skips any movie ID already shown in an earlier section.
+ */
+export function dedupeMoviesAcrossSections(
+  sectionPools: Array<{ movies: MovieRecord[]; limit: number }>
+): MovieRecord[][] {
+  const seenIds = new Set<number>();
+  return sectionPools.map(({ movies, limit }) => {
+    const unique: MovieRecord[] = [];
+    for (const movie of movies) {
+      if (unique.length >= limit) break;
+      if (seenIds.has(movie.id)) continue;
+      seenIds.add(movie.id);
+      unique.push(movie);
+    }
+    return unique;
+  });
+}

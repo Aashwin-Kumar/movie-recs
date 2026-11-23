@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import { FALLBACK_MOVIES } from "@/data/fallbackMovies";
 import { LandingPageShell } from "@/components/LandingPageShell";
 import { buildCanonicalUrl } from "@/lib/site";
-import { fetchCuratedGuideList, fetchCuratedMoviesByIds } from "@/lib/tmdb";
+import {
+  dedupeMoviesAcrossSections,
+  fetchCuratedGuideList,
+  fetchCuratedMoviesByIds,
+} from "@/lib/tmdb";
 import type { MoodId, MovieRecord } from "@/types/movie";
 
 const PAGE_PATH = "/mood-movie-recommendations";
@@ -109,7 +113,7 @@ const MOOD_SECTIONS: Array<{
 ];
 
 export default async function MoodMovieRecommendationsPage() {
-  const sections = await Promise.all(
+  const rawPools = await Promise.all(
     MOOD_SECTIONS.map(async (sec) => {
       const movies = sec.pinnedTmdbIds
         ? await fetchCuratedMoviesByIds(
@@ -118,20 +122,24 @@ export default async function MoodMovieRecommendationsPage() {
           )
         : await fetchCuratedGuideList(
             sec.tmdbParams,
-            3,
-            fallbackForMood(sec.id, 3)
+            12,
+            fallbackForMood(sec.id, 6)
           );
-      return {
-        id: sec.id,
-        heading: sec.heading,
-        description: sec.description,
-        picks: movies.map((movie) => ({
-          movie,
-          whyWatch: `${sec.reasonPrefix} (${movie.genres.slice(0, 2).join(" / ")}).`,
-        })),
-      };
+      return { movies, limit: 3 };
     })
   );
+
+  const dedupedPools = dedupeMoviesAcrossSections(rawPools);
+
+  const sections = MOOD_SECTIONS.map((sec, idx) => ({
+    id: sec.id,
+    heading: sec.heading,
+    description: sec.description,
+    picks: (dedupedPools[idx] ?? []).map((movie) => ({
+      movie,
+      whyWatch: `${sec.reasonPrefix} (${movie.genres.slice(0, 2).join(" / ")}).`,
+    })),
+  }));
 
   return (
     <LandingPageShell

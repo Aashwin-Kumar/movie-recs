@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { FALLBACK_MOVIES } from "@/data/fallbackMovies";
 import { LandingPageShell } from "@/components/LandingPageShell";
 import { buildCanonicalUrl } from "@/lib/site";
-import { fetchCuratedGuideList } from "@/lib/tmdb";
+import { dedupeMoviesAcrossSections, fetchCuratedGuideList } from "@/lib/tmdb";
 
 const PAGE_PATH = "/hidden-gem-movies";
 
@@ -38,7 +38,7 @@ export default async function HiddenGemMoviesPage() {
     .filter((m) => !fallbackTense.some((p) => p.id === m.id))
     .slice(0, 6);
 
-  const [tenseGems, warmGems] = await Promise.all([
+  const [rawTenseGems, rawWarmGems] = await Promise.all([
     fetchCuratedGuideList(
       {
         with_genres: "53|9648|878",
@@ -48,7 +48,7 @@ export default async function HiddenGemMoviesPage() {
         "vote_count.lte": "1800",
         "vote_average.gte": "7.4",
       },
-      6,
+      15,
       fallbackTense
     ),
     fetchCuratedGuideList(
@@ -60,9 +60,14 @@ export default async function HiddenGemMoviesPage() {
         "vote_count.lte": "1800",
         "vote_average.gte": "7.5",
       },
-      6,
+      15,
       fallbackWarm
     ),
+  ]);
+
+  const [tenseGems, warmGems] = dedupeMoviesAcrossSections([
+    { movies: rawTenseGems, limit: 6 },
+    { movies: rawWarmGems, limit: 6 },
   ]);
 
   const sections = [

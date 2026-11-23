@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { FALLBACK_MOVIES } from "@/data/fallbackMovies";
 import { LandingPageShell } from "@/components/LandingPageShell";
 import { buildCanonicalUrl } from "@/lib/site";
-import { fetchCuratedGuideList } from "@/lib/tmdb";
+import { dedupeMoviesAcrossSections, fetchCuratedGuideList } from "@/lib/tmdb";
 
 const PAGE_PATH = "/recent-movie-recommendations";
 
@@ -29,7 +29,7 @@ export default async function RecentMovieRecommendationsPage() {
   const fallbackFun = fallbackRecent.slice(0, 6);
   const fallbackDramas = fallbackRecent.slice(6, 12);
 
-  const [modernEntertainment, modernDramas] = await Promise.all([
+  const [rawModernEntertainment, rawModernDramas] = await Promise.all([
     fetchCuratedGuideList(
       {
         "primary_release_date.gte": "2022-01-01",
@@ -39,7 +39,7 @@ export default async function RecentMovieRecommendationsPage() {
         "vote_count.gte": "500",
         "vote_average.gte": "7.0",
       },
-      6,
+      15,
       fallbackFun
     ),
     fetchCuratedGuideList(
@@ -51,9 +51,14 @@ export default async function RecentMovieRecommendationsPage() {
         "vote_count.gte": "400",
         "vote_average.gte": "7.3",
       },
-      6,
+      15,
       fallbackDramas.length > 0 ? fallbackDramas : fallbackFun
     ),
+  ]);
+
+  const [modernEntertainment, modernDramas] = dedupeMoviesAcrossSections([
+    { movies: rawModernEntertainment, limit: 6 },
+    { movies: rawModernDramas, limit: 6 },
   ]);
 
   const sections = [

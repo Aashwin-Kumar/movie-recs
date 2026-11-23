@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { FALLBACK_MOVIES } from "@/data/fallbackMovies";
 import { LandingPageShell } from "@/components/LandingPageShell";
 import { buildCanonicalUrl } from "@/lib/site";
-import { fetchCuratedGuideList } from "@/lib/tmdb";
+import { dedupeMoviesAcrossSections, fetchCuratedGuideList } from "@/lib/tmdb";
 
 const PAGE_PATH = "/action-movie-recommendations";
 
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 export default async function ActionMovieRecommendationsPage() {
   const fallbackAction = FALLBACK_MOVIES.filter((m) => m.genreIds.includes(28));
 
-  const [highOctane, grittyAction] = await Promise.all([
+  const [rawHighOctane, rawGrittyAction] = await Promise.all([
     fetchCuratedGuideList(
       {
         with_genres: "28",
@@ -34,7 +34,7 @@ export default async function ActionMovieRecommendationsPage() {
         "vote_count.gte": "1500",
         "vote_average.gte": "7.2",
       },
-      6,
+      15,
       fallbackAction.slice(0, 6)
     ),
     fetchCuratedGuideList(
@@ -46,9 +46,16 @@ export default async function ActionMovieRecommendationsPage() {
         "vote_count.lte": "2500",
         "vote_average.gte": "7.2",
       },
-      6,
-      fallbackAction.slice(0, 6)
+      15,
+      fallbackAction.slice(6, 12).length > 0
+        ? fallbackAction.slice(6, 12)
+        : fallbackAction.slice(0, 6)
     ),
+  ]);
+
+  const [highOctane, grittyAction] = dedupeMoviesAcrossSections([
+    { movies: rawHighOctane, limit: 6 },
+    { movies: rawGrittyAction, limit: 6 },
   ]);
 
   const sections = [
