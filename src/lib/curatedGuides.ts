@@ -34,6 +34,92 @@ function fallbackForMood(mood: MoodId, limit = 6): MovieRecord[] {
   return FALLBACK_MOVIES.filter((m) => m.moods?.[0] === mood).slice(0, limit);
 }
 
+const BESPOKE_WHY_WATCH: Record<number, string> = {
+  // Hidden Gems: Mind-Bending & Suspenseful
+  220289:
+    "Low-budget dinner-party sci-fi puzzle that outsmarts almost every big-studio thriller.",
+  411088:
+    "Razor-sharp Spanish locked-room mystery packed with relentless, earned plot reversals.",
+  188166:
+    "Stripped-down, nerve-shredding revenge thriller where every mistake feels dangerously real.",
+  290098:
+    "Park Chan-wook's sumptuous, triple-crossed psychological heist masterpiece.",
+  14139:
+    "Tight, ingeniously constructed Spanish time-loop thriller with zero wasted minutes.",
+  491584:
+    "Hypnotic, slow-burn South Korean mystery that lingers in your head for weeks.",
+
+  // Hidden Gems: Offbeat Comedies & Acclaimed Indie Dramas
+  371645:
+    "Warm, absurdly funny New Zealand bushland adventure with genuine heart.",
+  2056:
+    "Quietly hilarious, deeply human indie gem about three lonely misfits finding friendship.",
+  414453:
+    "Visually stunning, soothing modern drama about architecture, grief, and honest conversation.",
+  664300:
+    "Chaotic, anxiety-fueled dark comedy played with the white-knuckle tension of a thriller.",
+  580175:
+    "Mads Mikkelsen leads a darkly funny, unexpectedly moving Danish story of midlife renewal.",
+  369557:
+    "Joyful, soundtrack-packed 1980s Dublin coming-of-age sleeper hit.",
+
+  // Recent (2020s): Modern Crowd-Pleasers, Sci-Fi & Adventures
+  587792:
+    "Smart, endlessly rewatchable sci-fi rom-com that reinvents the time-loop formula.",
+  840430:
+    "Instant modern classic blending dry wit, snowy 1970s nostalgia, and genuine warmth.",
+  718930:
+    "Neon-soaked, hyper-kinetic action comedy aboard a Japanese bullet train.",
+  493529:
+    "Surprisingly witty, big-hearted fantasy heist that plays like a classic adventure romp.",
+  940721:
+    "Sweeping, emotionally grounded monster spectacle that put big-budget blockbusters on notice.",
+  746036:
+    "Breezy, practical-stunt-powered action rom-com built purely for a fun night in.",
+
+  // Recent (2020s): Acclaimed Modern Dramas
+  666277:
+    "Tender, devastatingly quiet romance about fate, timing, and the lives we do not live.",
+  915935:
+    "Gripping French courtroom drama that turns a marriage into a riveting forensic puzzle.",
+  965150:
+    "Sun-drenched, quietly shattering memory piece that hits harder the longer you think about it.",
+  502033:
+    "Visceral, Oscar-winning portrait of identity and resilience with unforgettable sound design.",
+  660120:
+    "Sharp, deeply relatable Norwegian portrait of modern love and quarter-life uncertainty.",
+  758866:
+    "Patient, richly rewarding Japanese masterpiece about grief, art, and quiet connection.",
+
+  // Action: High-Octane Standouts
+  76341:
+    "Pure two-hour practical-stunt adrenaline and one of the greatest action films ever shot.",
+  579974:
+    "Maximalist, wildly inventive Indian action epic bursting with jaw-dropping set pieces.",
+  137113:
+    "Razor-sharp sci-fi action loop with killer pacing and genuinely funny banter.",
+  339403:
+    "Precision-choreographed getaway thriller where every gunshot and gear shift hits the beat.",
+  949:
+    "Michael Mann's operatic, street-level heist classic featuring cinema's most iconic shootout.",
+  207703:
+    "Cheeky, hyper-stylized spy action packed with outrageous, kinetic choreography.",
+
+  // Action: Gritty & Under-the-Radar Action Thrillers
+  94329:
+    "Relentless, bone-crunching Indonesian martial arts masterpiece set inside one locked tower.",
+  500664:
+    "Lean, cyberpunk revenge thriller with inventive camera work and a wicked final twist.",
+  313922:
+    "Brutal, claustrophobic survival thriller with punk-rock urgency and zero plot armor.",
+  51608:
+    "Sleek, emotionally charged Korean action thriller with unforgettable close-quarters fights.",
+  49049:
+    "Lean, neon-gritty sci-fi raid that trims every ounce of fat for pure momentum.",
+  104:
+    "Kinetic, techno-fueled German classic that still feels faster and fresher than modern thrillers.",
+};
+
 function buildSectionSpecs(): RawSectionSpec[] {
   const fallbackGems = FALLBACK_MOVIES.filter(
     (m) => m.discoveryTier === "hidden-gems"
@@ -153,16 +239,11 @@ function buildSectionSpecs(): RawSectionSpec[] {
       description:
         "Tightly crafted sci-fi puzzles, international thrillers, and gripping mysteries that punch far above their mainstream profile.",
       limit: 6,
-      tmdbParams: {
-        with_genres: "53|9648|878",
-        without_genres: "16",
-        sort_by: "vote_average.desc",
-        "vote_count.gte": "150",
-        "vote_count.lte": "1800",
-        "vote_average.gte": "7.4",
-      },
+      // Coherence, The Invisible Guest, Blue Ruin, The Handmaiden, Timecrimes, Burning
+      pinnedTmdbIds: [220289, 411088, 188166, 290098, 14139, 491584],
       fallback: fallbackTenseGems,
       buildWhyWatch: (m) =>
+        BESPOKE_WHY_WATCH[m.id] ??
         `An under-the-radar ${
           m.genres[0]?.toLowerCase() ?? "cinema"
         } standout with sharp craft and memorable payoff.`,
@@ -174,16 +255,11 @@ function buildSectionSpecs(): RawSectionSpec[] {
       description:
         "Original voices, heartfelt sleeper favourites, and character-driven stories beyond typical streaming homepages.",
       limit: 6,
-      tmdbParams: {
-        with_genres: "35|18",
-        without_genres: "16,27,53",
-        sort_by: "vote_average.desc",
-        "vote_count.gte": "150",
-        "vote_count.lte": "1800",
-        "vote_average.gte": "7.5",
-      },
+      // Hunt for the Wilderpeople, The Station Agent, Columbus, Shiva Baby, Another Round, Sing Street
+      pinnedTmdbIds: [371645, 2056, 414453, 664300, 580175, 369557],
       fallback: fallbackWarmGems,
       buildWhyWatch: (m) =>
+        BESPOKE_WHY_WATCH[m.id] ??
         `A distinctive sleeper pick blending ${m.genres
           .slice(0, 2)
           .join(" and ")
@@ -200,16 +276,11 @@ function buildSectionSpecs(): RawSectionSpec[] {
       description:
         "Fresh 2020s releases bringing big energy, sharp humour, and unforgettable world-building to your screen.",
       limit: 6,
-      tmdbParams: {
-        "primary_release_date.gte": "2022-01-01",
-        with_genres: "28|12|878|35",
-        without_genres: "16",
-        sort_by: "popularity.desc",
-        "vote_count.gte": "500",
-        "vote_average.gte": "7.0",
-      },
+      // Palm Springs, The Holdovers, Bullet Train, D&D: Honor Among Thieves, Godzilla Minus One, The Fall Guy
+      pinnedTmdbIds: [587792, 840430, 718930, 493529, 940721, 746036],
       fallback: fallbackRecent.slice(0, 8),
       buildWhyWatch: (m) =>
+        BESPOKE_WHY_WATCH[m.id] ??
         `A standout ${m.releaseYear} release combining ${m.genres
           .slice(0, 2)
           .join(" and ")
@@ -222,16 +293,11 @@ function buildSectionSpecs(): RawSectionSpec[] {
       description:
         "Thoughtful, deeply human contemporary films that stay with you long after the credits roll.",
       limit: 6,
-      tmdbParams: {
-        "primary_release_date.gte": "2021-01-01",
-        with_genres: "18",
-        without_genres: "16,28",
-        sort_by: "vote_average.desc",
-        "vote_count.gte": "400",
-        "vote_average.gte": "7.3",
-      },
+      // Past Lives, Anatomy of a Fall, Aftersun, Sound of Metal, The Worst Person in the World, Drive My Car
+      pinnedTmdbIds: [666277, 915935, 965150, 502033, 660120, 758866],
       fallback: fallbackRecent.slice(6, 16),
       buildWhyWatch: (m) =>
+        BESPOKE_WHY_WATCH[m.id] ??
         `One of the most resonant ${m.releaseYear} films for an attentive, emotionally rich watch.`,
     },
 
@@ -245,15 +311,11 @@ function buildSectionSpecs(): RawSectionSpec[] {
       description:
         "Kinetic chases, inventive set pieces, and big-screen momentum that never let the energy dip.",
       limit: 6,
-      tmdbParams: {
-        with_genres: "28",
-        without_genres: "16",
-        sort_by: "popularity.desc",
-        "vote_count.gte": "1500",
-        "vote_average.gte": "7.2",
-      },
+      // Mad Max: Fury Road, RRR, Edge of Tomorrow, Baby Driver, Heat, Kingsman: The Secret Service
+      pinnedTmdbIds: [76341, 579974, 137113, 339403, 949, 207703],
       fallback: fallbackAction.slice(0, 10),
       buildWhyWatch: (m) =>
+        BESPOKE_WHY_WATCH[m.id] ??
         `Pairs relentless ${m.genres
           .slice(0, 2)
           .join(" / ")
@@ -266,16 +328,11 @@ function buildSectionSpecs(): RawSectionSpec[] {
       description:
         "Lean, hard-hitting action cinema prized by genre fans for choreography, tension, and pace.",
       limit: 6,
-      tmdbParams: {
-        with_genres: "28,53",
-        without_genres: "16",
-        sort_by: "vote_average.desc",
-        "vote_count.gte": "200",
-        "vote_count.lte": "2500",
-        "vote_average.gte": "7.2",
-      },
+      // The Raid, Upgrade, Green Room, The Man from Nowhere, Dredd, Run Lola Run
+      pinnedTmdbIds: [94329, 500664, 313922, 51608, 49049, 104],
       fallback: fallbackAction.slice(6, 16),
-      buildWhyWatch: () =>
+      buildWhyWatch: (m) =>
+        BESPOKE_WHY_WATCH[m.id] ??
         "A fiercely paced action-thriller pick for viewers who want pure kinetic intensity.",
     },
   ];
