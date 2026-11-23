@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { CURATED_GUIDE_LINKS, buildCanonicalUrl } from "@/lib/site";
+import { WORLD_COUNTRIES } from "@/lib/world/countries";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = new Date();
@@ -20,5 +21,21 @@ export default function sitemap(): MetadataRoute.Sitemap {
     })
   );
 
-  return [homeEntry, ...guideEntries];
+  const worldHubEntry: MetadataRoute.Sitemap[number] = {
+    url: buildCanonicalUrl("/world-cinema"),
+    lastModified,
+    changeFrequency: "weekly",
+    priority: 0.9,
+  };
+
+  const countryEntries: MetadataRoute.Sitemap = WORLD_COUNTRIES.map(
+    (country) => ({
+      url: buildCanonicalUrl(`/world-cinema/${country.slug}`),
+      lastModified,
+      changeFrequency: "weekly",
+      priority: 0.75,
+    })
+  );
+
+  return [homeEntry, worldHubEntry, ...guideEntries, ...countryEntries];
 }

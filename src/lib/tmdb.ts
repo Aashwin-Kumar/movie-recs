@@ -133,6 +133,7 @@ interface TmdbDiscoverMovie {
   release_date?: string;
   genre_ids?: number[];
   original_language?: string;
+  origin_country?: string[];
   overview?: string;
   poster_path?: string | null;
   backdrop_path?: string | null;
@@ -1148,4 +1149,139 @@ export function dedupeMoviesAcrossSections(
     }
     return unique;
   });
+}
+
+export interface WorldDiscoverPageResult {
+  movies: Array<
+    MovieRecord & { originCountries: string[]; releaseDate?: string }
+  >;
+  totalPages: number;
+}
+
+/**
+ * List-level TMDB `/discover/movie` fetcher for Cinema Around the World.
+ * Reuses `tmdbFetchJson` (Next.js Data Cache, in-flight deduplication, 5.5s timeout, 429 circuit breaker)
+ * and deliberately avoids per-movie detail calls to keep API usage minimal.
+ */
+export async function fetchWorldDiscoverPage(
+  params: Record<string, string>,
+  revalidateSec = 21600,
+  inferredOriginCountry?: string
+): Promise<WorldDiscoverPageResult> {
+  if (!isTmdbConfigured()) {
+    throw new Error("TMDB_NOT_CONFIGURED");
+  }
+
+  const data = await tmdbFetchJson<TmdbDiscoverResponse>(
+    "/discover/movie",
+    params,
+    revalidateSec
+  );
+
+  const movies: Array<
+    MovieRecord & { originCountries: string[]; releaseDate?: string }
+  > = [];
+  for (const raw of data.results ?? []) {
+    const mapped = mapTmdbMovie(raw, "discover");
+    if (!mapped) continue;
+    const rawOrigins = Array.isArray(raw.origin_country)
+      ? raw.origin_country.filter((c): c is string => typeof c === "string" && c.length === 2)
+      : [];
+    const originCountries =
+      rawOrigins.length > 0
+        ? rawOrigins.map((c) => c.toUpperCase())
+        : inferredOriginCountry
+          ? [inferredOriginCountry.toUpperCase()]
+          : [];
+    const releaseDate =
+      typeof raw.release_date === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(raw.release_date)
+        ? raw.release_date
+        : undefined;
+    movies.push({
+      ...mapped,
+      releaseDate,
+      trailerUrl:
+        mapped.trailerUrl ??
+        `https://www.youtube.com/results?search_query=${encodeURIComponent(
+          `${mapped.title} ${mapped.releaseYear} official trailer`
+        )}`,
+      originCountries,
+    });
+  }
+
+  return {
+    movies,
+    totalPages: Math.max(1, data.total_pages ?? 1),
+  };
+}
+
+/**
+ * Fetches TMDB's Global Trending Movies (week) — strictly labeled as global trending,
+ * never misrepresented as country-specific trending.
+ */
+export async function fetchGlobalTrendingWeek(
+  revalidateSec = 10800
+): Promise<Array<MovieRecord & { originCountries: string[] }>> {
+  if (!isTmdbConfigured()) {
+    throw new Error("TMDB_NOT_CONFIGURED");
+  }
+
+  const data = await tmdbFetchJson<TmdbDiscoverResponse>(
+    "/trending/movie/week",
+    { language: "en-US", page: "1" },
+    revalidateSec
+  );
+
+  const movies: Array<MovieRecord & { originCountries: string[] }> = [];
+  for (const raw of data.results ?? []) {
+    const mapped = mapTmdbMovie(raw, "discover");
+    if (!mapped) continue;
+    const originCountries = Array.isArray(raw.origin_country)
+      ? raw.origin_country.map((c) => c.toUpperCase())
+      : [];
+    movies.push({
+      ...mapped,
+      trailerUrl:
+        mapped.trailerUrl ??
+        `https://www.youtube.com/results?search_query=${encodeURIComponent(
+          `${mapped.title} ${mapped.releaseYear} official trailer`
+        )}`,
+      originCountries,
+    });
+  }
+
+  return movies;
+}
+
+interface TmdbProductionCountriesResponse {
+  production_countries?: Array<{ iso_3166_1?: string; name?: string }>;
+  origin_country?: string[];
+}
+
+/**
+ * Fetches authoritative ISO-3166-1 `production_countries` for a single movie (cached 24h).
+ * Used ONLY for ambiguous candidates (e.g. non-native-language titles or UK/US overlap)
+ * to guarantee foreign films like concert movies never leak into a country's cinema catalog.
+ */
+export async function fetchMovieProductionCountries(
+  movieId: number
+): Promise<string[]> {
+  if (!isTmdbConfigured() || Date.now() < tmdbCircuitOpenUntil) {
+    return [];
+  }
+
+  try {
+    const data = await tmdbFetchJson<TmdbProductionCountriesResponse>(
+      `/movie/${movieId}`,
+      { language: "en-US" },
+      DETAIL_REVALIDATE_SEC
+    );
+    const prod = (data.production_countries ?? [])
+      .map((c) => c.iso_3166_1?.toUpperCase())
+      .filter((code): code is string => Boolean(code && code.length === 2));
+    return Array.from(new Set(prod));
+  } catch {
+    return [];
+  }
 }

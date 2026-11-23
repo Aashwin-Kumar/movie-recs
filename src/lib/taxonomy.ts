@@ -242,9 +242,23 @@ export const LANGUAGE_OPTIONS = [
   { code: "it", label: "Italian" },
 ];
 
-export const LANGUAGE_LABEL_MAP: Record<string, string> = Object.fromEntries(
-  LANGUAGE_OPTIONS.filter((l) => l.code).map((l) => [l.code, l.label])
-);
+export const LANGUAGE_LABEL_MAP: Record<string, string> = {
+  ...Object.fromEntries(
+    LANGUAGE_OPTIONS.filter((l) => l.code).map((l) => [l.code, l.label])
+  ),
+  ta: "Tamil",
+  te: "Telugu",
+  ml: "Malayalam",
+  kn: "Kannada",
+  bn: "Bengali",
+  mr: "Marathi",
+  pa: "Punjabi",
+  fa: "Persian",
+  sv: "Swedish",
+  zh: "Chinese",
+  pt: "Portuguese",
+  ru: "Russian",
+};
 
 export const FORMAT_OPTIONS: { id: ContentFormat; label: string }[] = [
   { id: "movies", label: "Movies" },

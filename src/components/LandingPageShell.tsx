@@ -11,8 +11,10 @@ import {
 import type { MovieRecord } from "@/types/movie";
 import { CURATED_GUIDE_LINKS, buildCanonicalUrl } from "@/lib/site";
 import { LANGUAGE_LABEL_MAP } from "@/lib/taxonomy";
+import { HeaderListsButton } from "./HeaderListsButton";
 import { MoviePoster } from "./MoviePoster";
 import { ThemeToggle } from "./ThemeToggle";
+import { WatchlistButton } from "./WatchlistButton";
 
 interface EditorialPick {
   movie: MovieRecord;
@@ -110,6 +112,7 @@ export function LandingPageShell({
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           <ThemeToggle />
+          <HeaderListsButton />
           <Link
             href="/"
             className="nb-btn inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#D0FF00] px-3 py-2 text-xs font-extrabold text-[#111111] sm:px-4 sm:text-sm"
@@ -289,20 +292,23 @@ export function LandingPageShell({
                             {whyWatch}
                           </p>
 
-                          {movie.trailerUrl && (
-                            <a
-                              href={movie.trailerUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[#111111] bg-[#D0FF00] px-3 py-1.5 text-xs font-extrabold text-[#111111] transition hover:bg-[#c2ef00]"
-                            >
-                              Watch Trailer
-                              <ExternalLink
-                                className="h-3 w-3"
-                                aria-hidden="true"
-                              />
-                            </a>
-                          )}
+                          <div className="flex flex-wrap items-center gap-2">
+                            {movie.trailerUrl && (
+                              <a
+                                href={movie.trailerUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[#111111] bg-[#D0FF00] px-3 py-1.5 text-xs font-extrabold text-[#111111] transition hover:bg-[#c2ef00]"
+                              >
+                                Watch Trailer
+                                <ExternalLink
+                                  className="h-3 w-3"
+                                  aria-hidden="true"
+                                />
+                              </a>
+                            )}
+                            <WatchlistButton movie={movie} />
+                          </div>
                         </div>
                       </article>
                     </div>

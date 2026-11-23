@@ -97,6 +97,17 @@ a {
   box-shadow: 4.5px 4.5px 0px #111111, 0 0 26px rgba(208, 255, 0, 0.42);
 }
 
+/* Responsive focal point for Country Cinema cinematic hero backdrops */
+.country-hero-img {
+  object-position: var(--focal-mobile, 50% 25%);
+}
+
+@media (min-width: 768px) {
+  .country-hero-img {
+    object-position: var(--focal-desktop, 50% 25%);
+  }
+}
+
 @keyframes popIn {
   from {
     opacity: 0;
@@ -306,6 +317,17 @@ html[data-theme="dark"] .bg-\[\#D0FF00\]\! .bg-\[\#111111\] * {
 
 html[data-theme="dark"] .bg-\[\#111111\] .text-white {
   color: #ffffff !important;
+}
+
+/* Fix dark-mode hover on lime pills that transition to black background + lime text */
+html[data-theme="dark"] .group:hover .group-hover\:bg-\[\#111111\] {
+  background-color: #0b0c12 !important;
+  border-color: #d0ff00 !important;
+  color: #d0ff00 !important;
+}
+
+html[data-theme="dark"] .group:hover .group-hover\:bg-\[\#111111\] * {
+  color: #d0ff00 !important;
 }
 
 /* Restore dark-surface cards nested inside bright hero banners (e.g. LandingPageShell hero eyebrow & intro) */

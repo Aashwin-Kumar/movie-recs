@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Calendar, Flame, Gem, Sparkles } from "lucide-react";
+import { ArrowRight, Calendar, Flame, Gem, Globe2, Sparkles } from "lucide-react";
 import { DiscoveryApp } from "@/components/DiscoveryApp";
 import { CURATED_GUIDE_LINKS, buildCanonicalUrl } from "@/lib/site";
 import { fetchBackdropMovies } from "@/lib/tmdb";
@@ -199,6 +199,37 @@ export default async function HomePage() {
               </div>
             );
           })}
+        </div>
+
+        {/* Cinema Around the World Feature Entry */}
+        <div className="mt-6">
+          <Link
+            href="/world-cinema"
+            className="nb-card nb-interactive group flex flex-col justify-between gap-4 rounded-2xl p-5 sm:flex-row sm:items-center"
+          >
+            <div className="flex items-start gap-3.5 sm:items-center">
+              <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#111111] bg-[#00BCC8] text-[#111111]">
+                <Globe2 className="h-5 w-5 stroke-[2.4]" aria-hidden="true" />
+              </span>
+              <div>
+                <h3 className="font-display text-lg uppercase leading-snug text-[#111111] sm:text-xl">
+                  Cinema Around the World
+                </h3>
+                <p className="mt-1 text-xs font-medium leading-relaxed text-[#4B4F58] sm:text-sm">
+                  Explore standout films from Japan, South Korea, India, France,
+                  Italy, Spain, and more, featuring newly released titles and
+                  popular national cinema.
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-xl border-2 border-[#111111] bg-[#D0FF00] px-4 py-2 text-xs font-extrabold text-[#111111] transition group-hover:bg-[#111111] group-hover:text-[#D0FF00] sm:self-center">
+              Explore World Cinema
+              <ArrowRight
+                className="h-3.5 w-3.5 transition group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
+            </span>
+          </Link>
         </div>
       </div>
     </section>
