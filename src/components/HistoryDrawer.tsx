@@ -71,7 +71,7 @@ export function HistoryDrawer({
               Your Lists
             </h2>
             <p className="text-xs font-medium text-[#4B4F58]">
-              Stored locally in your browser — no account needed.
+              Stored locally in your browser. No account needed.
             </p>
           </div>
           <button

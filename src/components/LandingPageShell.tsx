@@ -387,7 +387,7 @@ export function LandingPageShell({
       {/* Footer */}
       <footer className="mt-14 flex flex-col items-center justify-between gap-2 border-t-2 border-[#111111] pt-6 text-center text-xs font-bold text-[#4B4F58] sm:flex-row sm:text-left">
         <p className="text-[#111111]">
-          Movie Recs — fast, personalised movie suggestions.
+          Movie Recs: fast, personalised movie suggestions.
         </p>
         <p>
           This product uses the{" "}

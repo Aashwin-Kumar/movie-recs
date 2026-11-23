@@ -779,7 +779,7 @@ export function rankRecommendations(
 
   let relaxationNotice: string | null = null;
   if (config.relaxedLabels.length > 0 && recommendations.length > 0) {
-    relaxationNotice = `Showing broader matches — relaxed ${config.relaxedLabels.join(
+    relaxationNotice = `Showing broader matches: relaxed ${config.relaxedLabels.join(
       ", "
     )} to find 3 strong picks.`;
   }

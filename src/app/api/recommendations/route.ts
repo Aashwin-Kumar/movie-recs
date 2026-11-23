@@ -245,8 +245,8 @@ export async function POST(req: Request) {
       const code = err instanceof Error ? err.message : "UNKNOWN";
       apiNotice =
         code === "TMDB_RATE_LIMIT"
-          ? "Movie database is momentarily busy — using our fast offline catalog so you can keep discovering."
-          : "Live movie API is temporarily unreachable — showing curated offline recommendations.";
+          ? "Movie database is momentarily busy, so we are using our fast offline catalog to keep you discovering."
+          : "Live movie API is temporarily unreachable. Showing curated offline recommendations.";
     }
   }
 

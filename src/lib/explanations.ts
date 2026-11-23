@@ -87,7 +87,7 @@ export function composeMovieExplanation(
     ) {
       usedPatterns.add("related_seed");
       clauses.push(
-        `Top ${moodLower} match — frequently paired with ${request.relatedSeedMovie.title} from your saved picks`
+        `Top ${moodLower} match, frequently paired with ${request.relatedSeedMovie.title} from your saved picks`
       );
     } else if (primaryGenres) {
       usedPatterns.add("anchor_genre");
@@ -216,5 +216,5 @@ export function composeMovieExplanation(
     clauses.push("check age rating before family viewing");
   }
 
-  return `${clauses.join(" — ")}.`;
+  return `${clauses.join(", ")}.`;
 }

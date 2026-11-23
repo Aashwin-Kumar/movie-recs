@@ -121,7 +121,7 @@ export default async function HomePage() {
           </h3>
           <p className="mt-1.5 text-xs font-medium leading-relaxed text-[#4B4F58]">
             Mark movies as already watched or not interested, save a quick
-            watchlist, or tap More Like This — all saved in your browser with no
+            watchlist, or tap More Like This, all saved in your browser with no
             sign-up required.
           </p>
         </div>

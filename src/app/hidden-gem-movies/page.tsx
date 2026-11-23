@@ -96,7 +96,7 @@ export default async function HiddenGemMoviesPage() {
       currentPath={PAGE_PATH}
       eyebrow="Under the Radar"
       h1="Hidden Gem Movies Worth Discovering"
-      intro="Streaming homepages tend to recycle the same twenty blockbusters. These hidden gem movie recommendations spotlight lesser-known standouts — from tight sci-fi mysteries to unforgettable indie and world cinema — without sacrificing quality."
+      intro="Streaming homepages tend to recycle the same twenty blockbusters. These hidden gem movie recommendations spotlight lesser-known standouts, from tight sci-fi mysteries to unforgettable indie and world cinema, without sacrificing quality."
       sections={sections}
       ctaHeading="Switch the recommender to Hidden Gems mode"
       ctaDescription="Use Movie Recs in Hidden Gems mode to prioritise lesser-known films tailored to your mood, language, and runtime."

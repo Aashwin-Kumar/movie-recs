@@ -9,7 +9,7 @@ export default function NotFound() {
           <Clapperboard className="h-6 w-6 stroke-[2.5]" aria-hidden="true" />
         </span>
         <p className="mt-5 inline-block rounded-full border-2 border-[#111111] bg-[#00BCC8] px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-[#111111]">
-          404 — Page Not Found
+          404: Page Not Found
         </p>
         <h1 className="mt-3 font-display text-3xl uppercase leading-tight text-[#111111]">
           We couldn&apos;t find that page

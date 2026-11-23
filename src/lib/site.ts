@@ -42,7 +42,7 @@ export const CURATED_GUIDE_LINKS: CuratedGuideLink[] = [
     title: "Mood-Based Movie Recommendations",
     shortTitle: "By Mood",
     description:
-      "Match a film to how you feel tonight — funny, feel-good, mind-bending, suspenseful, or relaxing.",
+      "Match a film to how you feel tonight: funny, feel-good, mind-bending, suspenseful, or relaxing.",
   },
   {
     href: "/hidden-gem-movies",

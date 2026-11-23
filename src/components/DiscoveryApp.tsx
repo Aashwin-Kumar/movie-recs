@@ -391,7 +391,7 @@ export function DiscoveryApp({
         setResults(offline.recommendations);
         setRelaxationNotice(offline.relaxationNotice);
         setApiNotice(
-          "You appear to be offline or the API timed out — showing instant local recommendations."
+          "You appear to be offline or the API timed out. Showing instant local recommendations."
         );
         const newIds = offline.recommendations.map((m) => m.id);
         shownIdsRef.current = Array.from(
@@ -798,7 +798,7 @@ export function DiscoveryApp({
         slotRole: movie.slotRole,
       });
     }
-    showToast(`Marked "${movie.title}" as watched — swapping this pick`);
+    showToast(`Marked "${movie.title}" as watched. Swapping this pick.`);
     void replaceSingleCard(movie, updated, activeResultTab);
   };
 
@@ -819,7 +819,7 @@ export function DiscoveryApp({
         slotRole: movie.slotRole,
       });
     }
-    showToast(`Hid "${movie.title}" — swapping this pick`);
+    showToast(`Hid "${movie.title}". Swapping this pick.`);
     void replaceSingleCard(movie, updated, activeResultTab);
   };
 
@@ -934,7 +934,7 @@ export function DiscoveryApp({
     saveUserState(clearedPrefsState);
     setUserState(clearedPrefsState);
     setStep(1);
-    showToast("All settings reset — pick fresh preferences");
+    showToast("All settings reset. Pick fresh preferences.");
   };
 
   const hasCustomSettings =
@@ -1870,7 +1870,7 @@ export function DiscoveryApp({
 
         <footer className="mt-14 flex flex-col items-center justify-between gap-2 border-t-2 border-[#111111] pt-6 text-center text-xs font-bold text-[#4B4F58] sm:flex-row sm:text-left">
           <p className="text-[#111111]">
-            Movie Recs — fast, lightweight movie discovery.
+            Movie Recs: fast, lightweight movie discovery.
           </p>
           <p>
             This product uses the{" "}

@@ -10,7 +10,7 @@ const PAGE_PATH = "/mood-movie-recommendations";
 export const metadata: Metadata = {
   title: "Mood-Based Movie Recommendations | Movie Recs",
   description:
-    "Find movies to watch by mood — funny, feel-good, mind-bending, emotional, suspenseful, action, relaxing, or adventurous. Get tailored film recommendations fast.",
+    "Find movies to watch by mood: funny, feel-good, mind-bending, emotional, suspenseful, action, relaxing, or adventurous. Get tailored film recommendations fast.",
   alternates: {
     canonical: buildCanonicalUrl(PAGE_PATH),
   },
@@ -54,7 +54,7 @@ const MOOD_SECTIONS: Array<{
     id: "feel-good",
     heading: "Feel-Good Films That Lift Your Spirits",
     description:
-      "Warm, uplifting stories with heart — ideal for solo comfort viewing or family movie night.",
+      "Warm, uplifting stories with heart, ideal for solo comfort viewing or family movie night.",
     reasonPrefix: "Leaves you smiling with genuine warmth and charm",
     tmdbParams: {
       with_genres: "35,18",
