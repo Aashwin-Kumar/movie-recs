@@ -194,11 +194,22 @@ export function MovieResultCard({
                 </div>
               </div>
 
-              <div className="rounded-2xl border-2 border-[#111111] bg-[#00BCC8]/18 px-4 py-3 text-sm font-medium leading-relaxed text-[#111111]">
-                <span className="font-extrabold uppercase tracking-wide">
-                  Why it fits:{" "}
-                </span>
-                {movie.matchReason}
+              {/* Redesigned "Why We Picked This" Curator Note */}
+              <div className="rounded-2xl border-2 border-[#111111] bg-[#FAFBF7] p-3.5 shadow-[3px_3px_0px_#111111] sm:p-4">
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#111111]">
+                    <span className="inline-flex h-5 w-5 items-center justify-center rounded-md border-[1.5px] border-[#111111] bg-[#D0FF00] text-[#111111]">
+                      <Sparkles className="h-3 w-3" aria-hidden="true" />
+                    </span>
+                    Why We Picked This
+                  </span>
+                  <span className="rounded-full border border-[#111111] bg-[#00BCC8] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#111111]">
+                    Best Match
+                  </span>
+                </div>
+                <p className="text-sm font-semibold leading-snug text-[#111111]">
+                  {movie.matchReason}
+                </p>
               </div>
 
               <p className="text-sm leading-relaxed text-[#33363F] sm:text-base">
@@ -363,10 +374,23 @@ export function MovieResultCard({
             </div>
           </div>
 
-          <p className="mt-4 rounded-xl border-2 border-[#111111] bg-[#FAFBF7] px-3 py-2 text-xs font-medium leading-relaxed text-[#111111]">
-            <span className="font-extrabold text-[#008C96]">MATCH: </span>
-            {movie.matchReason}
-          </p>
+          {/* Redesigned "Why We Picked This" Curator Note */}
+          <div className="mt-4 rounded-xl border-2 border-[#111111] bg-[#FAFBF7] p-3 shadow-[2.5px_2.5px_0px_#111111]">
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#111111]">
+                <span className="inline-flex h-4 w-4 items-center justify-center rounded border border-[#111111] bg-[#D0FF00] text-[#111111]">
+                  <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                </span>
+                Why We Picked This
+              </span>
+              <span className="rounded-full border border-[#111111] bg-[#00BCC8] px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-[#111111]">
+                {movie.slotRole === "discovery" ? "Discovery Pick" : "Fresh Angle"}
+              </span>
+            </div>
+            <p className="text-xs font-semibold leading-snug text-[#111111]">
+              {movie.matchReason}
+            </p>
+          </div>
 
           {movie.watchProviders && movie.watchProviders.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center gap-2">

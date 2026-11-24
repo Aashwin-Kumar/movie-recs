@@ -37,6 +37,11 @@ export interface BackdropMovie {
   label: "Trending" | "Popular" | "Recent";
 }
 
+export interface CastMember {
+  name: string;
+  character?: string;
+}
+
 export interface MovieRecord {
   id: number;
   title: string;
@@ -61,6 +66,12 @@ export interface MovieRecord {
   keywords?: string[];
   /** Verified regional age certification (e.g. PG, PG-13, 12A). Null/undefined when unknown — never fabricated. */
   certification?: string | null;
+  /** Top-billed cast members (populated passively on detail enrichment) */
+  cast?: CastMember[];
+  /** Director name (populated passively on detail enrichment) */
+  director?: string | null;
+  /** Official film tagline (populated passively on detail enrichment) */
+  tagline?: string | null;
   /** Retrieval origin for evidence explanations & evaluation */
   retrievalSource?: "discover" | "keywords" | "related" | "curated";
   moods?: MoodId[];

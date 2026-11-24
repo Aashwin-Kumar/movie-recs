@@ -1,5 +1,6 @@
 import type {
   BackdropMovie,
+  CastMember,
   MovieRecord,
   RecommendationRequest,
   RetrievalCursorState,
@@ -45,6 +46,9 @@ interface EnrichedDetail {
   collectionId: number | null;
   keywords: string[];
   certification: string | null;
+  cast: CastMember[];
+  director: string | null;
+  tagline: string | null;
 }
 
 // Best-effort warm-instance caches & in-flight deduplication only.
@@ -170,6 +174,7 @@ interface TmdbReleaseDatesEntry {
 
 interface TmdbDetailResponse {
   runtime?: number | null;
+  tagline?: string | null;
   belongs_to_collection?: {
     id?: number;
     name?: string;
@@ -179,6 +184,17 @@ interface TmdbDetailResponse {
   };
   release_dates?: {
     results?: TmdbReleaseDatesEntry[];
+  };
+  credits?: {
+    cast?: Array<{
+      name?: string;
+      character?: string;
+      order?: number;
+    }>;
+    crew?: Array<{
+      name?: string;
+      job?: string;
+    }>;
   };
   videos?: {
     results?: Array<{
@@ -788,13 +804,19 @@ export async function enrichTopTmdbMovies<T extends MovieRecord>(
           collectionId: movie.collectionId ?? cached.value.collectionId,
           keywords: cached.value.keywords,
           certification: cached.value.certification,
+          cast: cached.value.cast,
+          director: cached.value.director,
+          tagline: cached.value.tagline,
         };
       }
 
       try {
         const detail = await tmdbFetchJson<TmdbDetailResponse>(
           `/movie/${movie.id}`,
-          { append_to_response: "videos,watch/providers,keywords,release_dates" },
+          {
+            append_to_response:
+              "videos,watch/providers,keywords,release_dates,credits",
+          },
           DETAIL_REVALIDATE_SEC
         );
         const runtime =
@@ -849,6 +871,21 @@ export async function enrichTopTmdbMovies<T extends MovieRecord>(
           detail.release_dates?.results,
           normalizedRegion
         );
+        const cast: CastMember[] = (detail.credits?.cast ?? [])
+          .filter((c): c is { name: string; character?: string; order?: number } =>
+            Boolean(c.name?.trim())
+          )
+          .sort((a, b) => (a.order ?? 99) - (b.order ?? 99))
+          .slice(0, 4)
+          .map((c) => ({
+            name: c.name.trim(),
+            character: c.character?.trim() || undefined,
+          }));
+        const director =
+          detail.credits?.crew
+            ?.find((c) => c.job === "Director" && c.name?.trim())
+            ?.name?.trim() ?? null;
+        const tagline = detail.tagline?.trim() || null;
 
         detailCache.set(cacheKey, {
           value: {
@@ -859,6 +896,9 @@ export async function enrichTopTmdbMovies<T extends MovieRecord>(
             collectionId,
             keywords,
             certification,
+            cast,
+            director,
+            tagline,
           },
           expiresAt: now + WARM_DETAIL_TTL_MS,
         });
@@ -877,6 +917,9 @@ export async function enrichTopTmdbMovies<T extends MovieRecord>(
           collectionId: movie.collectionId ?? collectionId,
           keywords,
           certification,
+          cast,
+          director,
+          tagline,
         };
       } catch {
         return movie;
