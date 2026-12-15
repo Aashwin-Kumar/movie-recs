@@ -131,7 +131,7 @@ export function WorldCinemaExplorer({
         </div>
       )}
 
-      {/* Regular Movie Recs 3-Column Card Grid */}
+      {/* Regular FilmRecommender 3-Column Card Grid */}
       {movies.length > 0 && (
         <>
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">

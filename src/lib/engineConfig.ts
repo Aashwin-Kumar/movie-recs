@@ -1,6 +1,6 @@
 /**
  * Centralised configurable experimental defaults and per-phase rollback flags
- * for the Movie Recs v2 recommendation engine.
+ * for the FilmRecommender v2 recommendation engine.
  *
  * Treat all numeric thresholds as configurable experimental starting values,
  * not permanent rules.

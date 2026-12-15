@@ -21,7 +21,7 @@ interface WelcomeScreenProps {
 export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
   return (
     <section
-      aria-label="Welcome to Movie Recs"
+      aria-label="Welcome to FilmRecommender"
       className="animate-step mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-4 py-8 text-center sm:px-6 sm:py-12 lg:px-8"
     >
       {/* Eyebrow */}
@@ -46,7 +46,7 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
       {/* Description */}
       <p className="mt-3 max-w-xl text-sm font-medium leading-relaxed text-white/90 sm:max-w-2xl sm:text-lg">
         Get personalised movie suggestions based on your mood, favourite genres
-        and movie preferences. Let Movie Recs find your next favourite film in
+        and movie preferences. Let FilmRecommender find your next favourite film in
         seconds.
       </p>
 

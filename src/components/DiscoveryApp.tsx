@@ -8,7 +8,6 @@ import {
   Brain,
   ChevronDown,
   ChevronUp,
-  Clapperboard,
   Compass,
   Dices,
   Flame,
@@ -90,6 +89,7 @@ import { WelcomeScreen } from "./WelcomeScreen";
 import { CinematicBackdrop } from "./CinematicBackdrop";
 import { CinemaLoader } from "./CinemaLoader";
 import { ThemeToggle } from "./ThemeToggle";
+import { BrandLogoLockup } from "./BrandLogo";
 
 type FlowStep = "welcome" | 1 | 2 | 3 | "results";
 
@@ -185,6 +185,11 @@ export function DiscoveryApp({
   const [loading, setLoading] = useState(false);
   const [replacingMovieId, setReplacingMovieId] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  // Cloudflare Workers AI natural-language vibe search state
+  const [aiVibePrompt, setAiVibePrompt] = useState("");
+  const [aiVibeLoading, setAiVibeLoading] = useState(false);
+  const [aiVibeSummary, setAiVibeSummary] = useState<string | null>(null);
 
   // Non-destructive "More Like This" tab state (renders in the exact same 3-card location)
   const [activeResultTab, setActiveResultTab] = useState<"main" | "similar">(
@@ -913,10 +918,53 @@ export function DiscoveryApp({
     }
   };
 
+  const handleAiVibeSubmit = async (overridePrompt?: string) => {
+    const query = (overridePrompt ?? aiVibePrompt).trim();
+    if (query.length < 2 || aiVibeLoading) return;
+    if (overridePrompt) setAiVibePrompt(overridePrompt);
+
+    setAiVibeLoading(true);
+    try {
+      const res = await fetch("/api/ai-vibe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: query }),
+      });
+      if (!res.ok) {
+        showToast("Couldn't interpret that vibe. Try picking a mood below.");
+        return;
+      }
+      const data = (await res.json()) as {
+        preferences: RecommendationPreferences;
+        summary: string;
+      };
+      const nextPrefs = data.preferences;
+      setPrefs(nextPrefs);
+      setHasPickedMood(true);
+      setHasPickedOccasion(true);
+      setAiVibeSummary(data.summary);
+      const nextUserState = saveLastPreferences(userState, nextPrefs);
+      setUserState(nextUserState);
+      void fetchRecommendations({
+        nextPrefs,
+        nextUserState,
+        anchor: null,
+        resetShown: true,
+        incrementSeed: true,
+      });
+    } catch {
+      showToast("AI vibe search is temporarily unavailable. Pick a mood below.");
+    } finally {
+      setAiVibeLoading(false);
+    }
+  };
+
   const handleResetAllSettings = () => {
     setPrefs(DEFAULT_PREFS);
     setHasPickedMood(false);
     setHasPickedOccasion(false);
+    setAiVibePrompt("");
+    setAiVibeSummary(null);
     setShowFilters(false);
     setSimilarAnchor(null);
     setSimilarMovies([]);
@@ -976,30 +1024,9 @@ export function DiscoveryApp({
         onClick={() => {
           setStep("welcome");
         }}
-        className="group inline-flex shrink-0 items-center gap-2 text-left sm:gap-2.5"
+        className="group inline-flex min-w-0 shrink-0 items-center gap-2.5 text-left sm:gap-3"
       >
-        <span className="nb-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D0FF00] text-[#111111] sm:h-11 sm:w-11">
-          <Clapperboard className="h-4 w-4 stroke-[2.5] sm:h-5 sm:w-5" aria-hidden="true" />
-        </span>
-        <span>
-          <span
-            style={{ whiteSpace: "nowrap" }}
-            className={`block whitespace-nowrap font-display text-sm uppercase leading-none sm:text-lg ${
-              onDark
-                ? "text-white drop-shadow-[2px_2px_0px_#111111]"
-                : "text-[#111111]"
-            }`}
-          >
-            Movie Recs
-          </span>
-          <span
-            className={`mt-0.5 hidden text-[11px] font-bold sm:block ${
-              onDark ? "text-white/75" : "text-[#4B4F58]"
-            }`}
-          >
-            Stop scrolling. Start watching.
-          </span>
-        </span>
+        <BrandLogoLockup onDark={onDark} />
       </button>
 
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
@@ -1136,6 +1163,59 @@ export function DiscoveryApp({
                       Step 1 / 3
                     </span>
                   </div>
+
+                  {/* Cloudflare Workers AI — Natural-Language Vibe Search */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleAiVibeSubmit();
+                    }}
+                    className="mb-5 rounded-2xl border-2 border-[#111111] bg-white p-3.5 shadow-[3px_3px_0px_#111111] sm:mb-6 sm:p-4"
+                  >
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <div className="relative flex-1">
+                        <Sparkles
+                          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#111111]"
+                          aria-hidden="true"
+                        />
+                        <input
+                          type="text"
+                          value={aiVibePrompt}
+                          onChange={(e) => setAiVibePrompt(e.target.value)}
+                          maxLength={180}
+                          placeholder='Or describe your vibe… e.g. "cozy rainy-day animation under 95m"'
+                          aria-label="Describe your movie vibe for AI recommendations"
+                          className="w-full rounded-xl border-2 border-[#111111] bg-[#FAFBF7] py-2.5 pl-9 pr-3 text-xs font-semibold text-[#111111] placeholder:text-[#6B707B] focus:bg-white focus:outline-none sm:text-sm"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={aiVibeLoading || aiVibePrompt.trim().length < 2}
+                        className="nb-btn inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#D0FF00] px-4 py-2.5 text-xs font-extrabold text-[#111111] disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+                      >
+                        <Sparkles className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
+                        {aiVibeLoading ? "Matching..." : "AI Match"}
+                      </button>
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-bold text-[#4B4F58]">Try:</span>
+                      {[
+                        "Mind-bending Korean thriller from the 2010s",
+                        "Cozy family animation under 95 min",
+                        "Hidden-gem heist comedy with friends",
+                      ].map((example) => (
+                        <button
+                          key={example}
+                          type="button"
+                          disabled={aiVibeLoading}
+                          onClick={() => void handleAiVibeSubmit(example)}
+                          className="rounded-lg border border-[#111111]/30 bg-[#FAFBF7] px-2 py-0.5 text-[11px] font-bold text-[#111111] transition hover:border-[#111111] hover:bg-[#D0FF00] disabled:opacity-50"
+                        >
+                          {example}
+                        </button>
+                      ))}
+                    </div>
+                  </form>
 
                   <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 sm:gap-4">
                     {MOOD_OPTIONS.map((mood) => {
@@ -1702,8 +1782,24 @@ export function DiscoveryApp({
               )}
 
               {/* Notices */}
-              {!isSimilarView && (relaxationNotice || apiNotice) && !activeLoading && (
+              {!isSimilarView && (aiVibeSummary || relaxationNotice || apiNotice) && !activeLoading && (
                 <div className="mb-5 space-y-2">
+                  {aiVibeSummary && (
+                    <div className="flex items-center justify-between gap-2.5 rounded-2xl border-2 border-[#111111] bg-[#D0FF00]/45 px-4 py-2.5 text-xs font-bold text-[#111111] sm:text-sm">
+                      <span className="inline-flex items-center gap-2">
+                        <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>AI Vibe Match: {aiVibeSummary}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setAiVibeSummary(null)}
+                        aria-label="Dismiss AI vibe summary"
+                        className="rounded-lg p-1 hover:bg-[#111111]/10"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
                   {relaxationNotice && (
                     <div className="flex items-start gap-2.5 rounded-2xl border-2 border-[#111111] bg-[#00BCC8]/20 px-4 py-3 text-xs font-bold text-[#111111] sm:text-sm">
                       <Info className="mt-0.5 h-4 w-4 shrink-0" />
@@ -1872,7 +1968,7 @@ export function DiscoveryApp({
 
         <footer className="mt-14 flex flex-col items-center justify-between gap-2 border-t-2 border-[#111111] pt-6 text-center text-xs font-bold text-[#4B4F58] sm:flex-row sm:text-left">
           <p className="text-[#111111]">
-            Movie Recs: fast, lightweight movie discovery.
+            © 2026 FilmRecommender.com — Fast, lightweight movie discovery.
           </p>
           <p>
             This product uses the{" "}

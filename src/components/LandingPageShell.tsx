@@ -2,7 +2,6 @@ import Link from "next/link";
 import {
   ArrowLeft,
   ArrowRight,
-  Clapperboard,
   Clock,
   ExternalLink,
   Sparkles,
@@ -11,6 +10,7 @@ import {
 import type { MovieRecord } from "@/types/movie";
 import { CURATED_GUIDE_LINKS, buildCanonicalUrl } from "@/lib/site";
 import { LANGUAGE_LABEL_MAP } from "@/lib/taxonomy";
+import { BrandLogoLockup } from "./BrandLogo";
 import { HeaderListsButton } from "./HeaderListsButton";
 import { MoviePoster } from "./MoviePoster";
 import { ThemeToggle } from "./ThemeToggle";
@@ -95,19 +95,9 @@ export function LandingPageShell({
       <header className="flex items-center justify-between gap-2 sm:gap-3">
         <Link
           href="/"
-          className="group inline-flex shrink-0 items-center gap-2 text-left sm:gap-2.5"
+          className="group inline-flex min-w-0 shrink-0 items-center gap-2.5 text-left sm:gap-3"
         >
-          <span className="nb-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D0FF00] text-[#111111] sm:h-11 sm:w-11">
-            <Clapperboard className="h-4 w-4 stroke-[2.5] sm:h-5 sm:w-5" aria-hidden="true" />
-          </span>
-          <span>
-            <span className="block whitespace-nowrap font-display text-[15px] uppercase leading-none text-[#111111] sm:text-lg">
-              Movie Recs
-            </span>
-            <span className="mt-0.5 hidden text-[11px] font-bold text-[#4B4F58] sm:block">
-              Stop scrolling. Find your next movie.
-            </span>
-          </span>
+          <BrandLogoLockup subtitle="Stop scrolling. Find your next movie." />
         </Link>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
@@ -393,7 +383,7 @@ export function LandingPageShell({
       {/* Footer */}
       <footer className="mt-14 flex flex-col items-center justify-between gap-2 border-t-2 border-[#111111] pt-6 text-center text-xs font-bold text-[#4B4F58] sm:flex-row sm:text-left">
         <p className="text-[#111111]">
-          Movie Recs: fast, personalised movie suggestions.
+          © 2026 FilmRecommender.com — Fast, personalised movie suggestions.
         </p>
         <p>
           This product uses the{" "}

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 const THEME_STORAGE_KEY = "movie_recs_theme_v1";
-const THEME_EVENT = "movie-recs-theme-change";
+const THEME_EVENT = "filmrecommender-theme-change";
 
 type ThemeMode = "light" | "dark";
 

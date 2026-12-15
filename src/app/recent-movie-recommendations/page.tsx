@@ -8,14 +8,14 @@ const PAGE_PATH = "/recent-movie-recommendations";
 export const revalidate = 43200; // Re-refresh live latest releases every 12 hours
 
 export const metadata: Metadata = {
-  title: "Recent Movie Recommendations | Movie Recs",
+  title: "Recent Movie Recommendations | FilmRecommender",
   description:
     "Explore the latest standout movie releases alongside hand-picked modern 2020s dramas, sci-fi, and crowd-pleasers worth watching tonight.",
   alternates: {
     canonical: buildCanonicalUrl(PAGE_PATH),
   },
   openGraph: {
-    title: "Recent Movie Recommendations | Movie Recs",
+    title: "Recent Movie Recommendations | FilmRecommender",
     description:
       "Fresh new releases auto-updated from live data alongside acclaimed modern 2020s dramas.",
     url: buildCanonicalUrl(PAGE_PATH),
@@ -34,7 +34,7 @@ export default async function RecentMovieRecommendationsPage() {
       intro="Want something new rather than an older classic? The top section auto-updates with standout releases from the past 12 months, paired with hand-picked modern 2020s dramas below."
       sections={sections}
       ctaHeading="Filter by release era in the recommender"
-      ctaDescription="Open Movie Recs, expand Optional Filters, and choose Recent alongside your mood to get three personalised picks."
+      ctaDescription="Open FilmRecommender, expand Optional Filters, and choose Recent alongside your mood to get three personalised picks."
     />
   );
 }

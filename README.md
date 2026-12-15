@@ -1,4 +1,4 @@
-# Movie Recs
+# FilmRecommender
 
 **"Stop scrolling. Find your next movie."**
 

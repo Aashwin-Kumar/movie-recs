@@ -7,10 +7,12 @@ import {
 import "./globals.css";
 
 const preview = isPreviewDeployment();
+const siteUrl = getProductionSiteUrl();
 
 export const metadata: Metadata = {
-  metadataBase: new URL(getProductionSiteUrl()),
-  title: "Movie Suggestions & Movie Recommendations | Movie Recs",
+  metadataBase: new URL(siteUrl),
+  applicationName: "FilmRecommender",
+  title: "FilmRecommender — Personalized Movie Suggestions & Recommendations",
   description:
     "Need a movie to watch? Get free movie suggestions and personalised recommendations based on your mood, genres and movie-night preferences. No signup required.",
   robots: preview
@@ -19,23 +21,72 @@ export const metadata: Metadata = {
   alternates: {
     canonical: buildCanonicalUrl("/"),
   },
+  manifest: "/site.webmanifest",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon-96x96.png", sizes: "96x96", type: "image/png" },
+      { url: "/favicon-48x48.png", sizes: "48x48", type: "image/png" },
+      { url: "/web-app-manifest-192x192.png", sizes: "192x192", type: "image/png" },
+    ],
+    shortcut: ["/favicon.ico"],
+    apple: [
+      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
+  },
   verification: {
     google: "wQFHb6y6fZVnGXUQvGI-eOeJl4uZUTsArUd9yeUDVRU",
   },
   openGraph: {
-    siteName: "Movie Recs",
-    title: "Movie Suggestions & Movie Recommendations | Movie Recs",
+    siteName: "FilmRecommender",
+    title: "FilmRecommender — Personalized Movie Suggestions & Recommendations",
     description:
       "Need a movie to watch? Get free movie suggestions and personalised recommendations based on your mood, genres and movie-night preferences. No signup required.",
     url: buildCanonicalUrl("/"),
     type: "website",
+    images: [
+      {
+        url: "/web-app-manifest-512x512.png",
+        width: 512,
+        height: 512,
+        alt: "FilmRecommender cat mascot logo",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Movie Suggestions & Movie Recommendations | Movie Recs",
+    title: "FilmRecommender — Personalized Movie Suggestions & Recommendations",
     description:
       "Need a movie to watch? Get free movie suggestions and personalised recommendations based on your mood, genres and movie-night preferences. No signup required.",
+    images: ["/web-app-manifest-512x512.png"],
   },
+};
+
+const siteIdentitySchema = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${siteUrl}/#organization`,
+      name: "FilmRecommender",
+      url: `${siteUrl}/`,
+      logo: {
+        "@type": "ImageObject",
+        url: `${siteUrl}/web-app-manifest-512x512.png`,
+        width: 512,
+        height: 512,
+      },
+      image: `${siteUrl}/web-app-manifest-512x512.png`,
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${siteUrl}/#website`,
+      name: "FilmRecommender",
+      url: `${siteUrl}/`,
+      publisher: { "@id": `${siteUrl}/#organization` },
+    },
+  ],
 };
 
 export const viewport: Viewport = {
@@ -69,6 +120,10 @@ export default function RootLayout({
         />
       </head>
       <body className="paper-canvas antialiased selection:bg-[#D0FF00] selection:text-[#111111]">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(siteIdentitySchema) }}
+        />
         {children}
       </body>
     </html>

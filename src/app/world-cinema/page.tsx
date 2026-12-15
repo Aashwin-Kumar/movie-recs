@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, Clapperboard, Sparkles } from "lucide-react";
+import { ArrowLeft, Sparkles } from "lucide-react";
+import { BrandLogoLockup } from "@/components/BrandLogo";
 import { HeaderListsButton } from "@/components/HeaderListsButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { WorldCinemaHub } from "@/components/world/WorldCinemaHub";
@@ -10,14 +11,14 @@ import { WORLD_COUNTRIES } from "@/lib/world/countries";
 const PAGE_PATH = "/world-cinema";
 
 export const metadata: Metadata = {
-  title: "Cinema Around the World: Discover International Movies | Movie Recs",
+  title: "Cinema Around the World: Discover International Movies | FilmRecommender",
   description:
     "Explore Cinema Around the World by selecting a country: Japan, South Korea, India, France, Italy, Spain, and more.",
   alternates: {
     canonical: buildCanonicalUrl(PAGE_PATH),
   },
   openGraph: {
-    title: "Cinema Around the World | Movie Recs",
+    title: "Cinema Around the World | FilmRecommender",
     description:
       "Choose a country to explore its latest releases and most popular films originating from that nation.",
     url: buildCanonicalUrl(PAGE_PATH),
@@ -51,22 +52,9 @@ export default function WorldCinemaHubPage() {
       <header className="flex items-center justify-between gap-2 sm:gap-3">
         <Link
           href="/"
-          className="group inline-flex shrink-0 items-center gap-2 text-left sm:gap-2.5"
+          className="group inline-flex min-w-0 shrink-0 items-center gap-2.5 text-left sm:gap-3"
         >
-          <span className="nb-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D0FF00] text-[#111111] sm:h-11 sm:w-11">
-            <Clapperboard
-              className="h-4 w-4 stroke-[2.5] sm:h-5 sm:w-5"
-              aria-hidden="true"
-            />
-          </span>
-          <span>
-            <span className="block whitespace-nowrap font-display text-[15px] uppercase leading-none text-[#111111] sm:text-lg">
-              Movie Recs
-            </span>
-            <span className="mt-0.5 hidden text-[11px] font-bold text-[#4B4F58] sm:block">
-              Cinema Around the World
-            </span>
-          </span>
+          <BrandLogoLockup subtitle="Cinema Around the World" />
         </Link>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
@@ -111,7 +99,7 @@ export default function WorldCinemaHubPage() {
       {/* Footer */}
       <footer className="mt-16 flex flex-col items-center justify-between gap-2 border-t-2 border-[#111111] pt-6 text-center text-xs font-bold text-[#4B4F58] sm:flex-row sm:text-left">
         <p className="text-[#111111]">
-          Movie Recs: Cinema Around the World.
+          © 2026 FilmRecommender.com — Cinema Around the World.
         </p>
         <p>
           This product uses the{" "}

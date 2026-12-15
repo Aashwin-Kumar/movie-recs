@@ -5,7 +5,7 @@
  * never Vercel preview deployment URLs.
  */
 
-const DEFAULT_PRODUCTION_URL = "https://movie-recs.vercel.app";
+const DEFAULT_PRODUCTION_URL = "https://filmrecommender.com";
 
 export function isPreviewDeployment(): boolean {
   return process.env.VERCEL_ENV === "preview";

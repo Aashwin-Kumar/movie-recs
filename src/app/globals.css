@@ -202,6 +202,10 @@ html[data-theme="dark"] .paper-canvas {
   background-size: 22px 22px;
 }
 
+html[data-theme="dark"] .brand-logo-mark {
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.28), 0 3px 10px rgba(0, 0, 0, 0.5);
+}
+
 html[data-theme="dark"] .nb-card {
   background-color: #171923;
   border-color: #3a4058;

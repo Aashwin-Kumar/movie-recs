@@ -137,15 +137,23 @@ export async function discoverWorldCinema(
       : "0"
   }`;
 
+  const onCloudflare =
+    typeof (globalThis as { WebSocketPair?: unknown }).WebSocketPair !==
+      "undefined" ||
+    (typeof navigator !== "undefined" &&
+      navigator.userAgent === "Cloudflare-Workers");
+
   const cached = getWarmCache(fullCacheKey);
   if (cached) {
     return { ...cached, cacheHit: true };
   }
 
-  const inFlight = discoveryInFlight.get(fullCacheKey);
-  if (inFlight) {
-    const shared = await inFlight;
-    return { ...shared, cacheHit: true };
+  if (!onCloudflare) {
+    const inFlight = discoveryInFlight.get(fullCacheKey);
+    if (inFlight) {
+      const shared = await inFlight;
+      return { ...shared, cacheHit: true };
+    }
   }
 
   const fetcher = deps.fetchDiscoverPage ?? fetchWorldDiscoverPage;
@@ -261,6 +269,7 @@ export async function discoverWorldCinema(
       return result;
     } catch (err) {
       const code = err instanceof Error ? err.message : "UNKNOWN";
+      console.error(`[WorldCinema] TMDB discovery failed (${fullCacheKey}): ${code}`);
       const notice =
         code === "TMDB_RATE_LIMIT"
           ? "The movie database is momentarily busy. Please retry in a few seconds."
@@ -280,10 +289,14 @@ export async function discoverWorldCinema(
         notice,
       };
     } finally {
-      discoveryInFlight.delete(fullCacheKey);
+      if (!onCloudflare) {
+        discoveryInFlight.delete(fullCacheKey);
+      }
     }
   })();
 
-  discoveryInFlight.set(fullCacheKey, task);
+  if (!onCloudflare) {
+    discoveryInFlight.set(fullCacheKey, task);
+  }
   return task;
 }

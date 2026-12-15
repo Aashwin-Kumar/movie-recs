@@ -39,7 +39,7 @@ export const WORLD_COUNTRIES: CountryProfile[] = [
     flag: "🇰🇷",
     primaryLanguages: ["ko"],
     enforceOriginalLanguage: true,
-    seoTitle: "Discover the Best of Korean Cinema | Movie Recs",
+    seoTitle: "Discover the Best of Korean Cinema | FilmRecommender",
     seoDescription:
       "Discover standout South Korean films across tense thrillers, sharp social satires, acclaimed dramas, and under-the-radar hidden gems.",
     editorialEyebrow: "Korean New Wave & Beyond",
@@ -62,7 +62,7 @@ export const WORLD_COUNTRIES: CountryProfile[] = [
     flag: "🇮🇳",
     primaryLanguages: ["hi", "ta", "te", "ml", "kn", "bn", "mr", "pa"],
     enforceOriginalLanguage: false,
-    seoTitle: "Hidden Gems & Essential Films from Indian Cinema | Movie Recs",
+    seoTitle: "Hidden Gems & Essential Films from Indian Cinema | FilmRecommender",
     seoDescription:
       "Explore Indian cinema across Hindi, Malayalam, Tamil, Telugu, and Bengali films, from acclaimed dramas and thrillers to modern epics.",
     editorialEyebrow: "Multi-Regional Cinema",
@@ -85,7 +85,7 @@ export const WORLD_COUNTRIES: CountryProfile[] = [
     flag: "🇫🇷",
     primaryLanguages: ["fr"],
     enforceOriginalLanguage: true,
-    seoTitle: "French Cinema to Explore | Movie Recs",
+    seoTitle: "French Cinema to Explore | FilmRecommender",
     seoDescription:
       "Discover essential French movies, from New Wave classics and Cannes winners to sharp modern thrillers, romances, and comedies.",
     editorialEyebrow: "European Cinema",
@@ -108,7 +108,7 @@ export const WORLD_COUNTRIES: CountryProfile[] = [
     flag: "🇬🇧",
     primaryLanguages: ["en"],
     enforceOriginalLanguage: true,
-    seoTitle: "British Movies Worth Watching | Movie Recs",
+    seoTitle: "British Movies Worth Watching | FilmRecommender",
     seoDescription:
       "Browse standout British cinema, including razor-sharp comedies, gritty crime thrillers, period dramas, and acclaimed independent films.",
     editorialEyebrow: "British Film",
@@ -131,7 +131,7 @@ export const WORLD_COUNTRIES: CountryProfile[] = [
     flag: "🇺🇸",
     primaryLanguages: ["en"],
     enforceOriginalLanguage: true,
-    seoTitle: "American Cinema & Indie Hidden Gems | Movie Recs",
+    seoTitle: "American Cinema & Indie Hidden Gems | FilmRecommender",
     seoDescription:
       "Explore standout American films beyond the obvious blockbusters, from acclaimed indies and modern classics to genre-defining thrillers.",
     editorialEyebrow: "American & Indie Cinema",
@@ -154,7 +154,7 @@ export const WORLD_COUNTRIES: CountryProfile[] = [
     flag: "🇮🇹",
     primaryLanguages: ["it"],
     enforceOriginalLanguage: true,
-    seoTitle: "Italian Cinema Worth Discovering | Movie Recs",
+    seoTitle: "Italian Cinema Worth Discovering | FilmRecommender",
     seoDescription:
       "Explore Italian movies from neorealist masterpieces and stylish giallo thrillers to poignant modern dramas and beloved comedies.",
     editorialEyebrow: "Mediterranean Cinema",
@@ -177,7 +177,7 @@ export const WORLD_COUNTRIES: CountryProfile[] = [
     flag: "🇪🇸",
     primaryLanguages: ["es"],
     enforceOriginalLanguage: true,
-    seoTitle: "Spanish Movies & Thrillers to Watch | Movie Recs",
+    seoTitle: "Spanish Movies & Thrillers to Watch | FilmRecommender",
     seoDescription:
       "Discover the best of Spanish cinema, renowned for twist-filled mysteries, bold horror, vibrant dramas, and acclaimed festival hits.",
     editorialEyebrow: "Iberian Cinema",
@@ -200,7 +200,7 @@ export const WORLD_COUNTRIES: CountryProfile[] = [
     flag: "🇩🇪",
     primaryLanguages: ["de"],
     enforceOriginalLanguage: true,
-    seoTitle: "German Cinema Worth Watching | Movie Recs",
+    seoTitle: "German Cinema Worth Watching | FilmRecommender",
     seoDescription:
       "Explore German films across gripping historical dramas, kinetic thrillers, inventive sci-fi, and critically acclaimed festival standouts.",
     editorialEyebrow: "Central European Cinema",
@@ -223,7 +223,7 @@ export const WORLD_COUNTRIES: CountryProfile[] = [
     flag: "🇲🇽",
     primaryLanguages: ["es"],
     enforceOriginalLanguage: true,
-    seoTitle: "Mexican Cinema to Discover | Movie Recs",
+    seoTitle: "Mexican Cinema to Discover | FilmRecommender",
     seoDescription:
       "Explore essential Mexican films, from visionary modern auteurs and gritty crime dramas to poetic coming-of-age stories and dark genre gems.",
     editorialEyebrow: "Latin American Cinema",
@@ -246,7 +246,7 @@ export const WORLD_COUNTRIES: CountryProfile[] = [
     flag: "🇮🇷",
     primaryLanguages: ["fa"],
     enforceOriginalLanguage: true,
-    seoTitle: "Iranian Cinema Masterpieces & Hidden Gems | Movie Recs",
+    seoTitle: "Iranian Cinema Masterpieces & Hidden Gems | FilmRecommender",
     seoDescription:
       "Discover acclaimed Iranian cinema celebrated at Cannes and the Oscars for moral tension, humanist storytelling, and extraordinary performances.",
     editorialEyebrow: "World Cinema Auteurs",
@@ -269,7 +269,7 @@ export const WORLD_COUNTRIES: CountryProfile[] = [
     flag: "🇸🇪",
     primaryLanguages: ["sv"],
     enforceOriginalLanguage: true,
-    seoTitle: "Swedish Cinema & Nordic Standouts | Movie Recs",
+    seoTitle: "Swedish Cinema & Nordic Standouts | FilmRecommender",
     seoDescription:
       "Explore Swedish movies from Bergman classics and chilling Nordic thrillers to deadpan modern satires and heartfelt dramas.",
     editorialEyebrow: "Nordic Cinema",

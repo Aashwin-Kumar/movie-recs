@@ -216,11 +216,30 @@ export function isTmdbConfigured(): boolean {
 }
 
 /**
- * Performs a cache-friendly TMDB GET request explicitly opting into Next.js 15's
- * Data Cache (`cache: "force-cache"` + `next: { revalidate }`) so calls inside
- * POST Route Handlers actually hit persistent cache across serverless instances.
+ * Detects Cloudflare Workers (`workerd`) runtime where:
+ * 1. `fetch(..., { cache: "force-cache" })` throws `TypeError` (unimplemented field).
+ * 2. Sharing a `fetch` Promise across requests triggers
+ *    `Cannot perform I/O on behalf of a different request`.
+ */
+function isCloudflareWorkerRuntime(): boolean {
+  return (
+    typeof (globalThis as { WebSocketPair?: unknown }).WebSocketPair !==
+      "undefined" ||
+    (typeof navigator !== "undefined" &&
+      navigator.userAgent === "Cloudflare-Workers")
+  );
+}
+
+/**
+ * Performs a cache-friendly TMDB GET request compatible with both Cloudflare Workers
+ * and Vercel/Node runtimes.
  *
- * Respects HTTP 429 `Retry-After` via a short circuit breaker.
+ * - On Cloudflare Workers: omits `cache: "force-cache"` (unsupported in `workerd`)
+ *   and avoids sharing in-flight I/O Promises across request contexts.
+ * - On Vercel/Node: opts into Next.js 15's Data Cache (`next: { revalidate }`) and
+ *   deduplicates concurrent identical requests.
+ * - Sends an explicit `User-Agent` to avoid Cloudflare-to-Cloudflare WAF 403s on TMDB.
+ * - Respects HTTP 429 `Retry-After` via a short circuit breaker.
  */
 async function tmdbFetchJson<T>(
   path: string,
@@ -235,7 +254,7 @@ async function tmdbFetchJson<T>(
   const apiKey = process.env.TMDB_API_KEY?.trim();
 
   const url = new URL(`${TMDB_BASE_URL}${path}`);
-  // Sort query params deterministically for stable Next.js Data Cache keys
+  // Sort query params deterministically for stable cache keys
   for (const k of Object.keys(params).sort()) {
     const v = params[k];
     if (v !== "") url.searchParams.set(k, v);
@@ -244,14 +263,18 @@ async function tmdbFetchJson<T>(
     url.searchParams.set("api_key", apiKey);
   }
 
+  const onCloudflare = isCloudflareWorkerRuntime();
   const cacheKey = url.toString();
-  const existingInFlight = inFlightRequests.get(cacheKey);
-  if (existingInFlight) {
-    return existingInFlight as Promise<T>;
+  if (!onCloudflare) {
+    const existingInFlight = inFlightRequests.get(cacheKey);
+    if (existingInFlight) {
+      return existingInFlight as Promise<T>;
+    }
   }
 
   const headers: Record<string, string> = {
     Accept: "application/json",
+    "User-Agent": "FilmRecommender/1.0 (+https://filmrecommender.com)",
   };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
@@ -259,14 +282,22 @@ async function tmdbFetchJson<T>(
 
   const requestPromise = (async () => {
     try {
-      // Do NOT attach per-request AbortSignal directly to cached fetch options
-      // so Next.js 15 Data Cache keys cleanly; instead race against a timeout promise.
-      const fetchPromise = fetch(url.toString(), {
-        method: "GET",
-        headers,
-        cache: "force-cache",
-        next: { revalidate: revalidateSec },
-      });
+      // On Cloudflare Workers (`workerd`), `cache: "force-cache"` throws TypeError.
+      // Passing `next: { revalidate }` without `cache: "force-cache"` keeps Next.js
+      // revalidation working on Vercel/OpenNext without crashing `workerd` fetch.
+      const fetchInit: RequestInit & { next?: { revalidate: number } } =
+        onCloudflare
+          ? {
+              method: "GET",
+              headers,
+            }
+          : {
+              method: "GET",
+              headers,
+              next: { revalidate: revalidateSec },
+            };
+
+      const fetchPromise = fetch(url.toString(), fetchInit);
 
       const timeoutPromise = new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error("TMDB_TIMEOUT")), 5500)
@@ -287,12 +318,20 @@ async function tmdbFetchJson<T>(
         throw new Error(`TMDB_HTTP_${res.status}`);
       }
       return (await res.json()) as T;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`[TMDB] Request failed for ${path}: ${msg}`);
+      throw err;
     } finally {
-      inFlightRequests.delete(cacheKey);
+      if (!onCloudflare) {
+        inFlightRequests.delete(cacheKey);
+      }
     }
   })();
 
-  inFlightRequests.set(cacheKey, requestPromise);
+  if (!onCloudflare) {
+    inFlightRequests.set(cacheKey, requestPromise);
+  }
   return requestPromise;
 }
 

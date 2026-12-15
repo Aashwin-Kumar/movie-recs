@@ -7,7 +7,7 @@ import { recordInteraction } from "@/lib/memoryDb";
 import { loadUserState, toggleWatchlistMovie } from "@/lib/storage";
 import type { MovieRecord } from "@/types/movie";
 
-export const WATCHLIST_SYNC_EVENT = "movie-recs-watchlist-sync";
+export const WATCHLIST_SYNC_EVENT = "filmrecommender-watchlist-sync";
 
 interface WatchlistButtonProps {
   movie: MovieRecord;

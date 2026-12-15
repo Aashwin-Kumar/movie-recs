@@ -6,7 +6,7 @@ import { CURATED_GUIDE_LINKS, buildCanonicalUrl } from "@/lib/site";
 import { fetchBackdropMovies } from "@/lib/tmdb";
 
 export const metadata: Metadata = {
-  title: "Movie Suggestions & Movie Recommendations | Movie Recs",
+  title: "FilmRecommender — Movie Suggestions & Personalized Recommendations",
   description:
     "Need a movie to watch? Get free movie suggestions and personalised recommendations based on your mood, genres and movie-night preferences. No signup required.",
   alternates: {
@@ -55,7 +55,7 @@ export default async function HomePage() {
   const webAppSchema = {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    name: "Movie Recs",
+    name: "FilmRecommender",
     url: buildCanonicalUrl("/"),
     applicationCategory: "EntertainmentApplication",
     operatingSystem: "Any",
@@ -79,7 +79,7 @@ export default async function HomePage() {
           What Movie Should I Watch Tonight?
         </h2>
         <p className="mt-3 text-sm font-medium leading-6 text-[#33363F] sm:text-base sm:leading-relaxed">
-          Skip endless streaming rows. Movie Recs gives you tailored movie
+          Skip endless streaming rows. FilmRecommender gives you tailored movie
           suggestions in seconds based on your mood, who you&apos;re watching
           with, and whether you want popular hits or hidden gems.
         </p>
@@ -129,7 +129,7 @@ export default async function HomePage() {
 
       <div className="mt-12">
         <h2 className="font-display text-xl uppercase text-[#111111] sm:text-2xl">
-          Browse Curated Movie Recs
+          Browse Curated Movie Guides
         </h2>
         <p className="mt-1 text-sm font-medium text-[#4B4F58]">
           Explore hand-picked lists if you want us to recommend a movie by vibe,

@@ -64,7 +64,7 @@ export function WorldMovieCard({
 
   return (
     <div className="relative flex h-full flex-col pt-3">
-      {/* Regular Movie Recs folder tab */}
+      {/* Regular FilmRecommender folder tab */}
       <div
         aria-hidden="true"
         className="absolute left-4 top-0 h-4 w-20 rounded-t-lg border-[2.5px] border-b-0 border-[#111111]"

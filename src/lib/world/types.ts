@@ -52,7 +52,7 @@ export interface CountryProfile {
   editorialIntro: string;
   /** Short 1-line cinema identity shown on the country selection card */
   cardTagline: string;
-  /** Accent color matching Movie Recs brand palette (#D0FF00, #00BCC8, #FFD400, #FF5C8D) */
+  /** Accent color matching FilmRecommender brand palette (#D0FF00, #00BCC8, #FFD400, #FF5C8D) */
   accentColor: string;
   /** High-res widescreen film still (TMDB w780) for country card visual */
   cardBackdropUrl: string;

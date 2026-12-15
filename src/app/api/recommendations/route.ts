@@ -211,11 +211,19 @@ export async function POST(req: Request) {
 
   const request = sanitizeRequest(body);
 
-  // Detect region: Vercel geo header -> client locale region -> US fallback
-  const headerCountry = req.headers.get("x-vercel-ip-country")?.trim();
+  // Detect region: Cloudflare geo header -> Vercel geo header -> client locale region -> US fallback
+  const cfCountry = req.headers.get("cf-ipcountry")?.trim().toUpperCase();
+  const vercelCountry = req.headers
+    .get("x-vercel-ip-country")
+    ?.trim()
+    .toUpperCase();
+  const headerCountry =
+    cfCountry && cfCountry !== "XX" && cfCountry !== "T1"
+      ? cfCountry
+      : vercelCountry;
   const region =
-    (headerCountry && /^[A-Z]{2}$/i.test(headerCountry)
-      ? headerCountry.toUpperCase()
+    (headerCountry && /^[A-Z]{2}$/.test(headerCountry)
+      ? headerCountry
       : null) ??
     request.region ??
     "US";
