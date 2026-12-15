@@ -36,7 +36,8 @@ If left blank, the app runs out of the box using the built-in curated catalog wi
 
 - `npm run dev` — Start local dev server
 - `npm test` — Run deterministic recommendation engine unit tests
-- `npm run build` — Production build for Vercel
+- `npm run build` — Production build for Cloudflare Workers
+- `npm run deploy` — Build and deploy to Cloudflare Workers
 
 ## Attribution
 

@@ -5,12 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "next dev --turbopack",
-    "build": "next build --turbopack",
+    "build": "next build --turbopack && opennextjs-cloudflare build --skipNextBuild",
+    "build:next": "next build --turbopack",
     "start": "next start",
     "lint": "next lint",
     "test": "node --test src/lib/__tests__/*.test.ts",
-    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
+    "preview": "npm run build && opennextjs-cloudflare preview",
+    "deploy": "npm run build && opennextjs-cloudflare deploy"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",

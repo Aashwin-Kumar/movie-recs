@@ -2,23 +2,21 @@
  * Canonical site URL & deployment environment helpers.
  *
  * Always uses the permanent production URL for canonical tags and sitemap entries,
- * never Vercel preview deployment URLs.
+ * never temporary preview deployment URLs.
  */
 
 const DEFAULT_PRODUCTION_URL = "https://filmrecommender.com";
 
 export function isPreviewDeployment(): boolean {
-  return process.env.VERCEL_ENV === "preview";
+  const cfBranch =
+    process.env.WORKERS_CI_BRANCH?.trim() || process.env.CF_PAGES_BRANCH?.trim();
+  return Boolean(cfBranch && cfBranch !== "main");
 }
 
 export function getProductionSiteUrl(): string {
   const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
   if (configured && /^https?:\/\//i.test(configured)) {
     return configured.replace(/\/+$/, "");
-  }
-  const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
-  if (vercelProd) {
-    return `https://${vercelProd.replace(/^https?:\/\//i, "").replace(/\/+$/, "")}`;
   }
   return DEFAULT_PRODUCTION_URL;
 }
