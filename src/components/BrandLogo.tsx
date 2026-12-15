@@ -33,7 +33,7 @@ export function BrandLogoMark({
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src="/logo.svg"
-        alt="FilmRecommender cat mascot logo"
+        alt="Luma, the FilmRecommender cat mascot logo"
         width={48}
         height={48}
         decoding="async"

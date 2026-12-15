@@ -50,7 +50,7 @@ export const metadata: Metadata = {
         url: "/web-app-manifest-512x512.png",
         width: 512,
         height: 512,
-        alt: "FilmRecommender cat mascot logo",
+        alt: "Luma, the FilmRecommender cat mascot logo",
       },
     ],
   },
