@@ -22,19 +22,6 @@ export const metadata: Metadata = {
     canonical: buildCanonicalUrl("/"),
   },
   manifest: "/site.webmanifest",
-  icons: {
-    icon: [
-      { url: "/favicon.ico", sizes: "48x48" },
-      { url: "/icon.svg", type: "image/svg+xml" },
-      { url: "/favicon-96x96.png", sizes: "96x96", type: "image/png" },
-      { url: "/favicon-48x48.png", sizes: "48x48", type: "image/png" },
-      { url: "/web-app-manifest-192x192.png", sizes: "192x192", type: "image/png" },
-    ],
-    shortcut: ["/favicon.ico"],
-    apple: [
-      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
-    ],
-  },
   verification: {
     google: "wQFHb6y6fZVnGXUQvGI-eOeJl4uZUTsArUd9yeUDVRU",
   },
@@ -45,21 +32,12 @@ export const metadata: Metadata = {
       "Need a movie to watch? Get free movie suggestions and personalised recommendations based on your mood, genres and movie-night preferences. No signup required.",
     url: buildCanonicalUrl("/"),
     type: "website",
-    images: [
-      {
-        url: "/web-app-manifest-512x512.png",
-        width: 512,
-        height: 512,
-        alt: "Luma, the FilmRecommender cat mascot logo",
-      },
-    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "FilmRecommender — Personalized Movie Suggestions & Recommendations",
     description:
       "Need a movie to watch? Get free movie suggestions and personalised recommendations based on your mood, genres and movie-night preferences. No signup required.",
-    images: ["/web-app-manifest-512x512.png"],
   },
 };
 
@@ -71,13 +49,6 @@ const siteIdentitySchema = {
       "@id": `${siteUrl}/#organization`,
       name: "FilmRecommender",
       url: `${siteUrl}/`,
-      logo: {
-        "@type": "ImageObject",
-        url: `${siteUrl}/web-app-manifest-512x512.png`,
-        width: 512,
-        height: 512,
-      },
-      image: `${siteUrl}/web-app-manifest-512x512.png`,
     },
     {
       "@type": "WebSite",

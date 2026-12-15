@@ -1,16 +1,17 @@
 import React from "react";
+import { Clapperboard } from "lucide-react";
 
 interface BrandLogoMarkProps {
-  /** Use true when placed over a dark cinematic hero backdrop */
+  /** Kept for API compatibility across dark/light headers */
   onDark?: boolean;
-  /** Size preset: header (40px -> 48px) or standalone (56px -> 64px) */
+  /** Size preset: header (36px -> 44px) or standalone (56px -> 64px) */
   size?: "header" | "standalone";
   className?: string;
 }
 
 /**
- * Primary cat mascot logo mark rendered from the original `/logo.svg` asset.
- * Preserves exact 1:1 squircle proportions without stretching or cropping.
+ * Temporary logo mark using a crisp inline Clapperboard icon.
+ * Preserves FilmRecommender's Neo-Brutalist styling until a new logo asset is added.
  */
 export function BrandLogoMark({
   onDark = false,
@@ -19,28 +20,22 @@ export function BrandLogoMark({
 }: BrandLogoMarkProps) {
   const sizeClasses =
     size === "standalone"
-      ? "h-14 w-14 sm:h-16 sm:w-16"
-      : "h-9 w-9 sm:h-11 sm:w-11 md:h-12 md:w-12";
+      ? "h-14 w-14 rounded-2xl sm:h-16 sm:w-16"
+      : "h-9 w-9 rounded-xl sm:h-11 sm:w-11";
 
-  const surfaceClasses = onDark
-    ? "ring-2 ring-white/30 shadow-[0_4px_14px_rgba(0,0,0,0.45)]"
-    : "brand-logo-mark ring-1 ring-[#111111]/12 shadow-[2px_2px_0px_rgba(17,17,17,0.2)]";
+  const iconClasses =
+    size === "standalone"
+      ? "h-7 w-7 stroke-[2.5] sm:h-8 sm:w-8"
+      : "h-4 w-4 stroke-[2.5] sm:h-5 sm:w-5";
 
   return (
     <span
-      className={`relative inline-flex shrink-0 aspect-square items-center justify-center overflow-hidden rounded-[21%] transition-transform duration-150 group-hover:-translate-y-0.5 ${sizeClasses} ${surfaceClasses} ${className}`}
+      aria-hidden="true"
+      className={`nb-btn inline-flex shrink-0 items-center justify-center bg-[#D0FF00] text-[#111111] transition-transform duration-150 group-hover:-translate-y-0.5 ${
+        onDark ? "ring-1 ring-white/20" : ""
+      } ${sizeClasses} ${className}`}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/logo.svg"
-        alt="Luma, the FilmRecommender cat mascot logo"
-        width={48}
-        height={48}
-        decoding="async"
-        fetchPriority="high"
-        draggable={false}
-        className="h-full w-full object-contain select-none"
-      />
+      <Clapperboard className={iconClasses} />
     </span>
   );
 }
@@ -51,8 +46,7 @@ interface BrandLogoLockupProps {
 }
 
 /**
- * Full responsive header logo lockup: cat mascot SVG + crisp two-tone wordmark + desktop tagline.
- * Keeps mobile headers uncluttered while giving the mascot strong presence across breakpoints.
+ * Full responsive header logo lockup: temporary icon mark + FilmRecommender wordmark + desktop tagline.
  */
 export function BrandLogoLockup({
   subtitle = "Stop scrolling. Start watching.",
