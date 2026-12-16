@@ -142,7 +142,7 @@ export function MovieResultCard({
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 sm:mb-5">
             <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#111111] bg-[#D0FF00] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#111111] shadow-[2px_2px_0px_#111111] sm:px-3.5 sm:text-xs">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              Top Pick For You
+              TOP PICK
             </span>
             {movie.rating !== null && (
               <span className="inline-flex items-center gap-1 rounded-full border-2 border-[#111111] bg-[#00BCC8] px-2.5 py-1 text-xs font-extrabold text-[#111111] sm:px-3">
@@ -201,7 +201,7 @@ export function MovieResultCard({
                     <span className="inline-flex h-5 w-5 items-center justify-center rounded-md border-[1.5px] border-[#111111] bg-[#D0FF00] text-[#111111]">
                       <Sparkles className="h-3 w-3" aria-hidden="true" />
                     </span>
-                    Why We Picked This
+                    WHY THIS FITS YOUR MOOD
                   </span>
                   <span className="rounded-full border border-[#111111] bg-[#00BCC8] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#111111]">
                     Best Match
@@ -332,7 +332,7 @@ export function MovieResultCard({
         <div>
           <div className="mb-3 flex items-center justify-between gap-2">
             <span className="rounded-full border-2 border-[#111111] bg-[#FAFBF7] px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[#111111]">
-              Alternative Pick
+              {movie.slotRole === "discovery" ? "HIDDEN GEM" : "WILDCARD"}
             </span>
             {movie.rating !== null && (
               <span className="inline-flex items-center gap-1 rounded-full border-2 border-[#111111] bg-[#D0FF00] px-2.5 py-0.5 text-xs font-extrabold text-[#111111]">
@@ -381,10 +381,10 @@ export function MovieResultCard({
                 <span className="inline-flex h-4 w-4 items-center justify-center rounded border border-[#111111] bg-[#D0FF00] text-[#111111]">
                   <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
                 </span>
-                Why We Picked This
+                WHY THIS FITS YOUR MOOD
               </span>
               <span className="rounded-full border border-[#111111] bg-[#00BCC8] px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-[#111111]">
-                {movie.slotRole === "discovery" ? "Discovery Pick" : "Fresh Angle"}
+                {movie.slotRole === "discovery" ? "HIDDEN GEM" : "WILDCARD"}
               </span>
             </div>
             <p className="text-xs font-semibold leading-snug text-[#111111]">

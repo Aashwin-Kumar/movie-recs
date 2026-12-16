@@ -58,6 +58,8 @@ import {
   getMoodById,
   getOccasionById,
 } from "@/lib/taxonomy";
+import { MAX_VIBE_CHARS, validateVibeInput } from "@/lib/inputGate";
+import { AI_PIPELINE_ERROR_MESSAGE } from "@/lib/aiPipeline";
 import {
   EMPTY_USER_STATE,
   addRejectedMovie,
@@ -196,6 +198,9 @@ export function DiscoveryApp({
   const [aiVibePrompt, setAiVibePrompt] = useState("");
   const [aiVibeLoading, setAiVibeLoading] = useState(false);
   const [aiVibeSummary, setAiVibeSummary] = useState<string | null>(null);
+  const [aiVibeInputError, setAiVibeInputError] = useState<string | null>(null);
+  const [aiVibeApiError, setAiVibeApiError] = useState<string | null>(null);
+  const [activeAiPrompt, setActiveAiPrompt] = useState<string | null>(null);
 
   // Non-destructive "More Like This" tab state (renders in the exact same 3-card location)
   const [activeResultTab, setActiveResultTab] = useState<"main" | "similar">(
@@ -209,6 +214,8 @@ export function DiscoveryApp({
   const similarSeedRef = useRef<number>(0);
 
   const shownIdsRef = useRef<number[]>([]);
+  const aiShownIdsRef = useRef<number[]>([]);
+  const aiShownTitlesRef = useRef<string[]>([]);
   const seedRef = useRef<number>(0);
   const abortRef = useRef<AbortController | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -304,6 +311,8 @@ export function DiscoveryApp({
       setLoading(true);
       setStep("results");
       setActiveResultTab("main");
+      setActiveAiPrompt(null);
+      setAiVibeApiError(null);
 
       const excludeIds = Array.from(
         new Set([
@@ -828,6 +837,13 @@ export function DiscoveryApp({
       }
     }
 
+    if (activeAiPrompt) {
+      void handleAiVibeSubmit(activeAiPrompt, {
+        isRefresh: true,
+      });
+      return;
+    }
+
     void fetchRecommendations({
       nextPrefs: prefs,
       nextUserState: userState,
@@ -963,44 +979,109 @@ export function DiscoveryApp({
     }
   };
 
-  const handleAiVibeSubmit = async (overridePrompt?: string) => {
-    const query = (overridePrompt ?? aiVibePrompt).trim();
-    if (query.length < 2 || aiVibeLoading) return;
-    if (overridePrompt) setAiVibePrompt(overridePrompt);
+  const handleAiVibeSubmit = async (
+    overridePrompt?: string,
+    opts?: { isRefresh?: boolean }
+  ) => {
+    if (aiVibeLoading) return;
+    const rawInput = overridePrompt ?? aiVibePrompt;
+    if (overridePrompt !== undefined) setAiVibePrompt(overridePrompt);
+
+    // Phase 3: Zero-token frontend input gate (blocks all network calls on invalid input)
+    const gate = validateVibeInput(rawInput);
+    if (!gate.ok) {
+      setAiVibeInputError(gate.message);
+      return;
+    }
+    setAiVibeInputError(null);
+    setAiVibeApiError(null);
+
+    if (!opts?.isRefresh && gate.normalized !== activeAiPrompt) {
+      aiShownIdsRef.current = [];
+      aiShownTitlesRef.current = [];
+    }
+    setActiveAiPrompt(gate.normalized);
+
+    const browserRegion =
+      typeof navigator !== "undefined"
+        ? navigator.language.split("-")[1]?.toUpperCase()
+        : undefined;
+
+    const excludeTmdbIds = Array.from(
+      new Set([
+        ...userState.watched.map((m) => m.id),
+        ...userState.rejected.map((m) => m.id),
+        ...(opts?.isRefresh ? aiShownIdsRef.current : []),
+        ...(opts?.isRefresh ? results.map((m) => m.id) : []),
+      ])
+    ).slice(0, 200);
+
+    const excludeTitles = opts?.isRefresh
+      ? Array.from(
+          new Set([
+            ...aiShownTitlesRef.current,
+            ...results.map((m) => `${m.title} (${m.releaseYear})`),
+          ])
+        ).slice(-24)
+      : [];
 
     setAiVibeLoading(true);
+    setLoading(true);
+    setStep("results");
+    setActiveResultTab("main");
+    setRelaxationNotice(null);
+    setApiNotice(null);
+
     try {
       const res = await fetch("/api/ai-vibe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: query }),
+        body: JSON.stringify({
+          prompt: gate.normalized,
+          excludeTmdbIds,
+          excludeTitles,
+          region: browserRegion,
+        }),
       });
-      if (!res.ok) {
-        showToast("Couldn't interpret that vibe. Try picking a mood below.");
+
+      const data = (await res.json().catch(() => null)) as {
+        vibe_summary?: string;
+        summary?: string;
+        recommendations?: RecommendedMovie[];
+        error?: string;
+      } | null;
+
+      if (!res.ok || !data?.recommendations || data.recommendations.length === 0) {
+        setResults([]);
+        setAiVibeSummary(null);
+        setAiVibeApiError(data?.error || AI_PIPELINE_ERROR_MESSAGE);
         return;
       }
-      const data = (await res.json()) as {
-        preferences: RecommendationPreferences;
-        summary: string;
-      };
-      const nextPrefs = data.preferences;
-      setPrefs(nextPrefs);
+
       setHasPickedMood(true);
       setHasPickedOccasion(true);
-      setAiVibeSummary(data.summary);
-      const nextUserState = saveLastPreferences(userState, nextPrefs);
-      setUserState(nextUserState);
-      void fetchRecommendations({
-        nextPrefs,
-        nextUserState,
-        anchor: null,
-        resetShown: true,
-        incrementSeed: true,
-      });
+      setResults(data.recommendations);
+      setAiVibeSummary(data.vibe_summary ?? data.summary ?? null);
+      setAiVibeApiError(null);
+      aiShownIdsRef.current = Array.from(
+        new Set([...aiShownIdsRef.current, ...data.recommendations.map((m) => m.id)])
+      ).slice(-60);
+      aiShownTitlesRef.current = Array.from(
+        new Set([
+          ...aiShownTitlesRef.current,
+          ...data.recommendations.map((m) => `${m.title} (${m.releaseYear})`),
+        ])
+      ).slice(-24);
+      shownIdsRef.current = Array.from(
+        new Set([...shownIdsRef.current, ...data.recommendations.map((m) => m.id)])
+      ).slice(-40);
     } catch {
-      showToast("AI vibe search is temporarily unavailable. Pick a mood below.");
+      setResults([]);
+      setAiVibeSummary(null);
+      setAiVibeApiError(AI_PIPELINE_ERROR_MESSAGE);
     } finally {
       setAiVibeLoading(false);
+      setLoading(false);
     }
   };
 
@@ -1010,6 +1091,9 @@ export function DiscoveryApp({
     setHasPickedOccasion(false);
     setAiVibePrompt("");
     setAiVibeSummary(null);
+    setAiVibeInputError(null);
+    setAiVibeApiError(null);
+    setActiveAiPrompt(null);
     setShowFilters(false);
     setSimilarAnchor(null);
     setSimilarMovies([]);
@@ -1241,22 +1325,44 @@ export function DiscoveryApp({
                         <input
                           type="text"
                           value={aiVibePrompt}
-                          onChange={(e) => setAiVibePrompt(e.target.value)}
-                          maxLength={180}
-                          placeholder='Or describe your vibe… e.g. "cozy rainy-day animation under 95m"'
+                          onChange={(e) => {
+                            const next = e.target.value;
+                            setAiVibePrompt(next);
+                            if (next.trim().length === 0) {
+                              setAiVibeInputError(null);
+                            } else {
+                              const check = validateVibeInput(next);
+                              setAiVibeInputError(check.ok ? null : check.message);
+                            }
+                          }}
+                          maxLength={MAX_VIBE_CHARS}
+                          placeholder='Or describe your vibe… e.g. "gritty 90s crime thriller"'
                           aria-label="Describe your movie vibe for AI recommendations"
-                          className="w-full rounded-xl border-2 border-[#111111] bg-[#FAFBF7] py-2.5 pl-9 pr-3 text-xs font-semibold text-[#111111] placeholder:text-[#6B707B] focus:bg-white focus:outline-none sm:text-sm"
+                          aria-invalid={Boolean(aiVibeInputError)}
+                          aria-describedby={aiVibeInputError ? "ai-vibe-error" : undefined}
+                          className={`w-full rounded-xl border-2 bg-[#FAFBF7] py-2.5 pl-9 pr-3 text-xs font-semibold text-[#111111] placeholder:text-[#6B707B] focus:bg-white focus:outline-none sm:text-sm ${
+                            aiVibeInputError ? "border-[#FF5C8D]" : "border-[#111111]"
+                          }`}
                         />
                       </div>
                       <button
                         type="submit"
-                        disabled={aiVibeLoading || aiVibePrompt.trim().length < 2}
+                        disabled={aiVibeLoading || !validateVibeInput(aiVibePrompt).ok}
                         className="nb-btn inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#D0FF00] px-4 py-2.5 text-xs font-extrabold text-[#111111] disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
                       >
                         <Sparkles className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
                         {aiVibeLoading ? "Matching..." : "AI Match"}
                       </button>
                     </div>
+                    {aiVibeInputError && (
+                      <p
+                        id="ai-vibe-error"
+                        role="alert"
+                        className="mt-2 text-xs font-bold text-[#D81B60]"
+                      >
+                        {aiVibeInputError}
+                      </p>
+                    )}
                     <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                       <span className="text-[11px] font-bold text-[#4B4F58]">Try:</span>
                       {[
@@ -1841,7 +1947,7 @@ export function DiscoveryApp({
                     <div className="flex items-center justify-between gap-2.5 rounded-2xl border-2 border-[#111111] bg-[#D0FF00]/45 px-4 py-2.5 text-xs font-bold text-[#111111] sm:text-sm">
                       <span className="inline-flex items-center gap-2">
                         <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>AI Vibe Match: {aiVibeSummary}</span>
+                        <span>Matched for: {aiVibeSummary}</span>
                       </span>
                       <button
                         type="button"
@@ -1876,8 +1982,40 @@ export function DiscoveryApp({
                 />
               )}
 
+              {/* API Error State (Zero silent fallback to mismatched movies) */}
+              {!activeLoading && !isSimilarView && aiVibeApiError && activeMovies.length === 0 && (
+                <div
+                  role="alert"
+                  className="nb-card-lg rounded-3xl px-6 py-12 text-center"
+                >
+                  <p className="font-display text-xl uppercase text-[#111111]">
+                    {aiVibeApiError}
+                  </p>
+                  <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleFindAnother}
+                      className="nb-btn inline-flex items-center gap-2 rounded-xl bg-[#D0FF00] px-5 py-2.5 text-sm font-extrabold text-[#111111]"
+                    >
+                      <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                      Refresh
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAiVibeApiError(null);
+                        setStep(1);
+                      }}
+                      className="nb-btn inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-extrabold text-[#111111]"
+                    >
+                      Tweak Your Vibe
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Empty State Recovery */}
-              {!activeLoading && activeMovies.length === 0 && (
+              {!activeLoading && activeMovies.length === 0 && (isSimilarView || !aiVibeApiError) && (
                 <div className="nb-card-lg rounded-3xl px-6 py-12 text-center">
                   <p className="font-display text-xl uppercase text-[#111111]">
                     {isSimilarView

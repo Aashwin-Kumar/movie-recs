@@ -16,6 +16,7 @@ import {
   GENRE_NAME_TO_ID,
   getMoodById,
 } from "./taxonomy.ts";
+import { logStructuredError } from "./logger.ts";
 
 const TMDB_BASE_URL = "https://api.themoviedb.org/3";
 const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p";
@@ -224,7 +225,7 @@ export function isTmdbConfigured(): boolean {
 function isCloudflareWorkerRuntime(): boolean {
   return (
     typeof (globalThis as { WebSocketPair?: unknown }).WebSocketPair !==
-      "undefined" ||
+    "undefined" ||
     (typeof navigator !== "undefined" &&
       navigator.userAgent === "Cloudflare-Workers")
   );
@@ -288,14 +289,14 @@ async function tmdbFetchJson<T>(
       const fetchInit: RequestInit & { next?: { revalidate: number } } =
         onCloudflare
           ? {
-              method: "GET",
-              headers,
-            }
+            method: "GET",
+            headers,
+          }
           : {
-              method: "GET",
-              headers,
-              next: { revalidate: revalidateSec },
-            };
+            method: "GET",
+            headers,
+            next: { revalidate: revalidateSec },
+          };
 
       const fetchPromise = fetch(url.toString(), fetchInit);
 
@@ -320,7 +321,22 @@ async function tmdbFetchJson<T>(
       return (await res.json()) as T;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      console.error(`[TMDB] Request failed for ${path}: ${msg}`);
+      const statusMatch = msg.match(/TMDB_HTTP_(\d{3})/);
+      const statusCode =
+        msg === "TMDB_RATE_LIMIT"
+          ? 429
+          : msg === "TMDB_TIMEOUT"
+            ? 504
+            : statusMatch
+              ? Number(statusMatch[1])
+              : 502;
+      logStructuredError({
+        requestId: "tmdb-internal",
+        stage: `tmdb_fetch:${path}`,
+        statusCode,
+        errorMessage: msg,
+        meta: { path },
+      });
       throw err;
     } finally {
       if (!onCloudflare) {
@@ -607,15 +623,15 @@ async function fetchMoreLikeFusionCandidates(
   const recs =
     recsResult.status === "fulfilled"
       ? (recsResult.value.results ?? [])
-          .map((m) => mapTmdbMovie(m, "related"))
-          .filter((m): m is MovieRecord => m !== null)
+        .map((m) => mapTmdbMovie(m, "related"))
+        .filter((m): m is MovieRecord => m !== null)
       : [];
 
   const similar =
     similarResult.status === "fulfilled"
       ? (similarResult.value.results ?? [])
-          .map((m) => mapTmdbMovie(m, "keywords"))
-          .filter((m): m is MovieRecord => m !== null)
+        .map((m) => mapTmdbMovie(m, "keywords"))
+        .filter((m): m is MovieRecord => m !== null)
       : [];
 
   const similarIds = new Set(similar.map((m) => m.id));
@@ -1169,8 +1185,8 @@ export async function fetchCuratedMoviesByIds(
           const trailerUrl = ytTrailer
             ? `https://www.youtube.com/watch?v=${ytTrailer.key}`
             : `https://www.youtube.com/results?search_query=${encodeURIComponent(
-                `${data.title} ${releaseYear} official trailer`
-              )}`;
+              `${data.title} ${releaseYear} official trailer`
+            )}`;
 
           return {
             id: data.id,
@@ -1277,7 +1293,7 @@ export async function fetchWorldDiscoverPage(
           : [];
     const releaseDate =
       typeof raw.release_date === "string" &&
-      /^\d{4}-\d{2}-\d{2}$/.test(raw.release_date)
+        /^\d{4}-\d{2}-\d{2}$/.test(raw.release_date)
         ? raw.release_date
         : undefined;
     movies.push({
@@ -1366,4 +1382,187 @@ export async function fetchMovieProductionCountries(
   } catch {
     return [];
   }
+}
+
+export interface StrictDiscoveryFilters {
+  year_min: number | null;
+  year_max: number | null;
+  genres: string[];
+  min_rating: number;
+  hidden_gem: boolean;
+}
+
+const GENRE_ALIAS_TO_ID: Record<string, number> = {
+  ...GENRE_NAME_TO_ID,
+  "sci-fi": 878,
+  scifi: 878,
+  "science fiction": 878,
+  "rom-com": 10749,
+  romcom: 10749,
+  "film noir": 80,
+  noir: 80,
+  "psychological thriller": 53,
+  suspense: 53,
+  heist: 80,
+  anime: 16,
+  animated: 16,
+  "coming of age": 18,
+  biopic: 36,
+  historical: 36,
+  martial: 28,
+  superhero: 28,
+};
+
+export function resolveGenreNameToTmdbId(genreName: string): number | null {
+  const key = genreName.trim().toLowerCase();
+  if (!key) return null;
+  if (GENRE_ALIAS_TO_ID[key]) return GENRE_ALIAS_TO_ID[key];
+  // Partial match against canonical GENRE_NAME_TO_ID keys
+  for (const [name, id] of Object.entries(GENRE_NAME_TO_ID)) {
+    if (key.includes(name) || name.includes(key)) {
+      return id;
+    }
+  }
+  return null;
+}
+
+function normalizeTitleForComparison(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/**
+ * Resolves a single LLM movie candidate against TMDB using BOTH `title` and
+ * `primary_release_year`. Never blindly returns `results[0]`: verifies that the
+ * resolved movie's actual release year strictly matches `year` (preventing
+ * remake/original decade mismatches such as 1962 vs 1991 Cape Fear).
+ */
+export async function searchTmdbMovieByTitleAndYear(
+  title: string,
+  year: number,
+  requestId = "ai-pipeline"
+): Promise<MovieRecord | null> {
+  if (!isTmdbConfigured()) {
+    throw new Error("TMDB_NOT_CONFIGURED");
+  }
+
+  const cleanTitle = title.trim();
+  if (!cleanTitle || !Number.isInteger(year) || year < 1900 || year > 2100) {
+    return null;
+  }
+
+  try {
+    const data = await tmdbFetchJson<TmdbDiscoverResponse>(
+      "/search/movie",
+      {
+        query: cleanTitle,
+        primary_release_year: String(year),
+        include_adult: "false",
+        language: "en-US",
+        page: "1",
+      },
+      DETAIL_REVALIDATE_SEC
+    );
+
+    const mapped = (data.results ?? [])
+      .map((raw) => mapTmdbMovie(raw, "discover"))
+      .filter((m): m is MovieRecord => m !== null && m.releaseYear === year);
+
+    if (mapped.length === 0) {
+      return null;
+    }
+
+    const targetNorm = normalizeTitleForComparison(cleanTitle);
+    const exactTitleMatch = mapped.find(
+      (m) => normalizeTitleForComparison(m.title) === targetNorm
+    );
+    if (exactTitleMatch) {
+      return exactTitleMatch;
+    }
+
+    // Prefer highest voteCount among year-verified matches
+    mapped.sort((a, b) => (b.voteCount ?? 0) - (a.voteCount ?? 0));
+    return mapped[0] ?? null;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg === "TMDB_HTTP_404") {
+      logStructuredError({
+        requestId,
+        stage: "tmdb_candidate_search",
+        statusCode: 404,
+        level: "warn",
+        errorMessage: `TMDB returned 404 for candidate "${cleanTitle}" (${year})`,
+        meta: { title: cleanTitle, year },
+      });
+      return null;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Deterministic `/discover/movie` fallback strictly bound to `filters`.
+ * Enforces exact `primary_release_date.gte`, `primary_release_date.lte`,
+ * `with_genres`, `vote_average.gte`, and `vote_count.lte` (when `hidden_gem` is true).
+ */
+export async function discoverMoviesByStrictFilters(
+  filters: StrictDiscoveryFilters,
+  options?: {
+    excludeIds?: number[];
+    page?: number;
+    requestId?: string;
+  }
+): Promise<MovieRecord[]> {
+  if (!isTmdbConfigured()) {
+    throw new Error("TMDB_NOT_CONFIGURED");
+  }
+
+  const params: Record<string, string> = {
+    include_adult: "false",
+    include_video: "false",
+    language: "en-US",
+    page: String(Math.max(1, Math.min(5, options?.page ?? 1))),
+    sort_by: filters.hidden_gem ? "vote_average.desc" : "popularity.desc",
+  };
+
+  if (filters.year_min !== null) {
+    params["primary_release_date.gte"] = `${filters.year_min}-01-01`;
+  }
+  if (filters.year_max !== null) {
+    params["primary_release_date.lte"] = `${filters.year_max}-12-31`;
+  }
+
+  const genreIds = Array.from(
+    new Set(
+      filters.genres
+        .map(resolveGenreNameToTmdbId)
+        .filter((id): id is number => id !== null)
+    )
+  );
+  if (genreIds.length > 0) {
+    params.with_genres = genreIds.join("|");
+  }
+
+  const minRating = Math.max(5.0, Math.min(8.5, filters.min_rating || 6.5));
+  params["vote_average.gte"] = minRating.toFixed(1);
+
+  if (filters.hidden_gem) {
+    params["vote_count.gte"] = "80";
+    params["vote_count.lte"] = "2500";
+  } else {
+    params["vote_count.gte"] = "250";
+  }
+
+  const data = await tmdbFetchJson<TmdbDiscoverResponse>(
+    "/discover/movie",
+    params,
+    DISCOVER_REVALIDATE_SEC
+  );
+
+  const excludeSet = new Set(options?.excludeIds ?? []);
+  return (data.results ?? [])
+    .map((raw) => mapTmdbMovie(raw, "discover"))
+    .filter((m): m is MovieRecord => m !== null && !excludeSet.has(m.id));
 }

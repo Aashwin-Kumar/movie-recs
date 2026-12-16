@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { FALLBACK_MOVIES } from "@/data/fallbackMovies";
+import { createRequestId, logStructuredError } from "@/lib/logger";
 import {
   rankRecommendations,
   refreshExplanationsAfterEnrichment,
@@ -199,6 +200,7 @@ function sanitizeRequest(raw: Partial<RecommendationRequest>): RecommendationReq
 }
 
 export async function POST(req: Request) {
+  const requestId = createRequestId();
   let body: Partial<RecommendationRequest> = {};
   try {
     body = (await req.json()) as Partial<RecommendationRequest>;
@@ -246,6 +248,20 @@ export async function POST(req: Request) {
       }
     } catch (err) {
       const code = err instanceof Error ? err.message : "UNKNOWN";
+      const statusMatch = code.match(/TMDB_HTTP_(\d{3})/);
+      logStructuredError({
+        requestId,
+        stage: "recommendations_tmdb_fetch",
+        statusCode:
+          code === "TMDB_RATE_LIMIT"
+            ? 429
+            : code === "TMDB_TIMEOUT"
+            ? 504
+            : statusMatch
+            ? Number(statusMatch[1])
+            : 502,
+        errorMessage: code,
+      });
       apiNotice =
         code === "TMDB_RATE_LIMIT"
           ? "Movie database is momentarily busy, so we are using our fast offline catalog to keep you discovering."

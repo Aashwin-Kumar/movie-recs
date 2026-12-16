@@ -132,7 +132,7 @@ const SYSTEM_PROMPT = `Map a movie request to strict JSON with ONLY these keys:
 - summary: concise 6-12 word confirmation of the vibe.
 Return ONLY valid JSON.`;
 
-function getCloudflareAiBinding(): AiBinding | null {
+export function getCloudflareAiBinding(): AiBinding | null {
   try {
     const g = globalThis as Record<PropertyKey, unknown>;
     const cfCtx = g[Symbol.for("__cloudflare-context__")] as
