@@ -3,7 +3,6 @@ import Link from "next/link";
 import { ArrowRight, Calendar, Flame, Gem, Globe2, Sparkles } from "lucide-react";
 import { DiscoveryApp } from "@/components/DiscoveryApp";
 import { CURATED_GUIDE_LINKS, buildCanonicalUrl } from "@/lib/site";
-import { fetchBackdropMovies } from "@/lib/tmdb";
 
 export const metadata: Metadata = {
   title: "FilmRecommender — Movie Suggestions & Personalized Recommendations",
@@ -49,8 +48,7 @@ const GUIDE_CARD_STYLES: Record<
   },
 };
 
-export default async function HomePage() {
-  const initialBackdrops = await fetchBackdropMovies();
+export default function HomePage() {
 
   const webAppSchema = {
     "@context": "https://schema.org",
@@ -242,7 +240,6 @@ export default async function HomePage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(webAppSchema) }}
       />
       <DiscoveryApp
-        initialBackdrops={initialBackdrops}
         belowContent={seoGuideSection}
       />
     </>

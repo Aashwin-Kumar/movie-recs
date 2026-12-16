@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Sparkles } from "lucide-react";
-import { BrandLogoLockup } from "@/components/BrandLogo";
+import { BrandLogoLockup, BrandLogoMark } from "@/components/BrandLogo";
 import { HeaderListsButton } from "@/components/HeaderListsButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { CountryHeroBackdrop } from "@/components/world/CountryHeroBackdrop";
@@ -241,9 +241,10 @@ export default async function CountryCinemaPage({
         </section>
 
         {/* Footer */}
-        <footer className="mt-14 flex flex-col items-center justify-between gap-2 border-t-2 border-[#111111] pt-6 text-center text-xs font-bold text-[#4B4F58] sm:flex-row sm:text-left">
-          <p className="text-[#111111]">
-            © 2026 FilmRecommender.com — {country.demonym} Cinema Guide.
+        <footer className="mt-14 flex flex-col items-center justify-between gap-3 border-t-2 border-[#111111] pt-6 text-center text-xs font-bold text-[#4B4F58] sm:flex-row sm:text-left">
+          <p className="inline-flex items-center gap-2 text-[#111111]">
+            <BrandLogoMark size="footer" />
+            <span>© 2026 FilmRecommender.com — {country.demonym} Cinema Guide.</span>
           </p>
           <p>
             This product uses the{" "}

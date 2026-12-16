@@ -32,19 +32,21 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
       {/* Main H1 */}
       <h1
         style={{ fontSize: "clamp(1.9rem, 8.2vw, 4.5rem)" }}
-        className="mt-5 text-balance font-display uppercase leading-[1.03] tracking-tight text-white drop-shadow-[4px_4px_0px_#111111] sm:mt-6"
+        className="mt-5 text-balance font-display uppercase leading-[1.08] tracking-tight text-[#111111] sm:mt-6"
       >
         STOP SCROLLING.{" "}
-        <span className="text-[#D0FF00]">START WATCHING.</span>
+        <span className="mt-1 inline-block rounded-2xl border-[2.5px] border-[#111111] bg-[#D0FF00] px-3 py-0.5 text-[#111111] shadow-[4px_4px_0px_#111111]">
+          START WATCHING.
+        </span>
       </h1>
 
       {/* Supporting Headline */}
-      <h2 className="mt-4 text-balance font-display text-lg uppercase leading-snug tracking-tight text-white sm:mt-5 sm:text-2xl">
+      <h2 className="mt-5 text-balance font-display text-lg uppercase leading-snug tracking-tight text-[#111111] sm:mt-6 sm:text-2xl">
         Not sure what to watch tonight?
       </h2>
 
       {/* Description */}
-      <p className="mt-3 max-w-xl text-sm font-medium leading-relaxed text-white/90 sm:max-w-2xl sm:text-lg">
+      <p className="mt-3 max-w-xl text-sm font-medium leading-relaxed text-[#33363F] sm:max-w-2xl sm:text-lg">
         Get personalised movie suggestions based on your mood, favourite genres
         and movie preferences. Let FilmRecommender find your next favourite film in
         seconds.
@@ -94,15 +96,15 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
         </button>
 
         {/* Supporting Tagline */}
-        <p className="text-[11px] font-bold uppercase tracking-widest text-white/80 sm:text-sm">
+        <p className="text-[11px] font-bold uppercase tracking-widest text-[#4B4F58] sm:text-sm">
           Less searching. Better movie nights.
         </p>
       </div>
 
       {/* Subtle Secondary Watchlist Info */}
-      <p className="mt-5 inline-flex max-w-md items-center justify-center gap-2 text-xs font-medium leading-relaxed text-white/65 sm:mt-6 sm:max-w-none sm:text-sm">
+      <p className="mt-5 inline-flex max-w-md items-center justify-center gap-2 text-xs font-medium leading-relaxed text-[#4B4F58] sm:mt-6 sm:max-w-none sm:text-sm">
         <Bookmark
-          className="h-3.5 w-3.5 shrink-0 text-white/75"
+          className="h-3.5 w-3.5 shrink-0 text-[#4B4F58]"
           strokeWidth={1.75}
           aria-hidden="true"
         />

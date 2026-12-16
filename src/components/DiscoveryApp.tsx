@@ -86,10 +86,9 @@ import {
 import { MovieResultCard } from "./MovieResultCard";
 import { HistoryDrawer } from "./HistoryDrawer";
 import { WelcomeScreen } from "./WelcomeScreen";
-import { CinematicBackdrop } from "./CinematicBackdrop";
 import { CinemaLoader } from "./CinemaLoader";
 import { ThemeToggle } from "./ThemeToggle";
-import { BrandLogoLockup } from "./BrandLogo";
+import { BrandLogoLockup, BrandLogoMark } from "./BrandLogo";
 
 type FlowStep = "welcome" | 1 | 2 | 3 | "results";
 
@@ -1065,8 +1064,8 @@ export function DiscoveryApp({
   return (
     <>
       {step === "welcome" ? (
-        <CinematicBackdrop movies={initialBackdrops}>
-          {renderHeader(true)}
+        <div className="flex flex-col border-b-2 border-[#111111]/15 pb-6 sm:pb-10">
+          {renderHeader(false)}
           <WelcomeScreen
             onStart={() => {
               setStep(1);
@@ -1075,7 +1074,7 @@ export function DiscoveryApp({
               }
             }}
           />
-        </CinematicBackdrop>
+        </div>
       ) : (
         <div>
           {renderHeader(false)}
@@ -1966,9 +1965,10 @@ export function DiscoveryApp({
       <div className="mx-auto w-full max-w-5xl px-4 pb-12 sm:px-6 lg:px-8">
         {belowContent}
 
-        <footer className="mt-14 flex flex-col items-center justify-between gap-2 border-t-2 border-[#111111] pt-6 text-center text-xs font-bold text-[#4B4F58] sm:flex-row sm:text-left">
-          <p className="text-[#111111]">
-            © 2026 FilmRecommender.com — Fast, lightweight movie discovery.
+        <footer className="mt-14 flex flex-col items-center justify-between gap-3 border-t-2 border-[#111111] pt-6 text-center text-xs font-bold text-[#4B4F58] sm:flex-row sm:text-left">
+          <p className="inline-flex items-center gap-2 text-[#111111]">
+            <BrandLogoMark size="footer" />
+            <span>© 2026 FilmRecommender.com — Fast, lightweight movie discovery.</span>
           </p>
           <p>
             This product uses the{" "}

@@ -10,7 +10,7 @@ import {
 import type { MovieRecord } from "@/types/movie";
 import { CURATED_GUIDE_LINKS, buildCanonicalUrl } from "@/lib/site";
 import { LANGUAGE_LABEL_MAP } from "@/lib/taxonomy";
-import { BrandLogoLockup } from "./BrandLogo";
+import { BrandLogoLockup, BrandLogoMark } from "./BrandLogo";
 import { HeaderListsButton } from "./HeaderListsButton";
 import { MoviePoster } from "./MoviePoster";
 import { ThemeToggle } from "./ThemeToggle";
@@ -381,9 +381,10 @@ export function LandingPageShell({
       </main>
 
       {/* Footer */}
-      <footer className="mt-14 flex flex-col items-center justify-between gap-2 border-t-2 border-[#111111] pt-6 text-center text-xs font-bold text-[#4B4F58] sm:flex-row sm:text-left">
-        <p className="text-[#111111]">
-          © 2026 FilmRecommender.com — Fast, personalised movie suggestions.
+      <footer className="mt-14 flex flex-col items-center justify-between gap-3 border-t-2 border-[#111111] pt-6 text-center text-xs font-bold text-[#4B4F58] sm:flex-row sm:text-left">
+        <p className="inline-flex items-center gap-2 text-[#111111]">
+          <BrandLogoMark size="footer" />
+          <span>© 2026 FilmRecommender.com — Fast, personalised movie suggestions.</span>
         </p>
         <p>
           This product uses the{" "}

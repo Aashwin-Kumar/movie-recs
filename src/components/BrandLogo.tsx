@@ -1,17 +1,16 @@
 import React from "react";
-import { Clapperboard } from "lucide-react";
 
 interface BrandLogoMarkProps {
-  /** Kept for API compatibility across dark/light headers */
+  /** Kept for dark-backdrop header compatibility */
   onDark?: boolean;
-  /** Size preset: header (36px -> 44px) or standalone (56px -> 64px) */
-  size?: "header" | "standalone";
+  /** Size preset: header (36px -> 48px tall), standalone (64px -> 80px tall), or footer (24px tall) */
+  size?: "header" | "standalone" | "footer";
   className?: string;
 }
 
 /**
- * Temporary logo mark using a crisp inline Clapperboard icon.
- * Preserves FilmRecommender's Neo-Brutalist styling until a new logo asset is added.
+ * Primary Luma mascot mark rendered directly from the unmodified `/mascot_luma.svg` asset.
+ * Preserves the exact 400:486 portrait aspect ratio with transparent background.
  */
 export function BrandLogoMark({
   onDark = false,
@@ -20,64 +19,66 @@ export function BrandLogoMark({
 }: BrandLogoMarkProps) {
   const sizeClasses =
     size === "standalone"
-      ? "h-14 w-14 rounded-2xl sm:h-16 sm:w-16"
-      : "h-9 w-9 rounded-xl sm:h-11 sm:w-11";
+      ? "h-16 w-auto sm:h-20"
+      : size === "footer"
+        ? "h-6 w-auto"
+        : "h-9 w-auto sm:h-11 md:h-12";
 
-  const iconClasses =
-    size === "standalone"
-      ? "h-7 w-7 stroke-[2.5] sm:h-8 sm:w-8"
-      : "h-4 w-4 stroke-[2.5] sm:h-5 sm:w-5";
+  const shadowClasses = onDark
+    ? "drop-shadow-[0_2px_8px_rgba(0,0,0,0.65)]"
+    : "brand-luma-mark";
 
   return (
     <span
-      aria-hidden="true"
-      className={`nb-btn inline-flex shrink-0 items-center justify-center bg-[#D0FF00] text-[#111111] transition-transform duration-150 group-hover:-translate-y-0.5 ${
-        onDark ? "ring-1 ring-white/20" : ""
-      } ${sizeClasses} ${className}`}
+      className={`relative inline-flex shrink-0 items-center justify-center transition-transform duration-150 group-hover:-translate-y-0.5 ${className}`}
     >
-      <Clapperboard className={iconClasses} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/mascot_luma.svg"
+        alt="Luma, the FilmRecommender owl mascot"
+        width={400}
+        height={486}
+        decoding="async"
+        fetchPriority={size === "footer" ? "low" : "high"}
+        draggable={false}
+        className={`aspect-[400/486] object-contain select-none ${sizeClasses} ${shadowClasses}`}
+      />
     </span>
   );
 }
 
 interface BrandLogoLockupProps {
+  /** Kept for API compatibility */
   subtitle?: string;
   onDark?: boolean;
 }
 
 /**
- * Full responsive header logo lockup: temporary icon mark + FilmRecommender wordmark + desktop tagline.
+ * Primary brand lockup: unmodified Luma mascot vertically centered beside the
+ * stacked `FILM` (Bowlby One) + `recommender` (DM Sans) wordmark in `#111111`.
  */
-export function BrandLogoLockup({
-  subtitle = "Stop scrolling. Start watching.",
-  onDark = false,
-}: BrandLogoLockupProps) {
+export function BrandLogoLockup({ onDark = false }: BrandLogoLockupProps) {
+  const textColor = onDark
+    ? "text-white drop-shadow-[2px_2px_0px_#111111]"
+    : "text-[#111111]";
+
   return (
-    <>
+    <span className="inline-flex items-center gap-2 sm:gap-2.5">
       <BrandLogoMark onDark={onDark} size="header" />
-      <span className="min-w-0">
-        <span
-          className={`block whitespace-nowrap font-display text-[13px] uppercase leading-none tracking-tight sm:text-lg md:text-[19px] ${
-            onDark
-              ? "text-white drop-shadow-[2px_2px_0px_#111111]"
-              : "text-[#111111]"
-          }`}
-        >
-          <span>Film</span>
-          <span className={onDark ? "text-[#D0FF00]" : "text-[#D63B12]"}>
-            Recommender
-          </span>
-        </span>
-        {subtitle && (
+      <span
+        className={`flex min-w-0 flex-col items-start justify-center select-none ${textColor}`}
+      >
+        <span className="inline-flex items-baseline gap-1 font-display text-[18px] uppercase leading-[0.88] tracking-tight sm:text-[22px] md:text-[24px]">
+          <span>FILM</span>
           <span
-            className={`mt-1 hidden text-[11px] font-bold leading-none sm:block ${
-              onDark ? "text-white/80" : "text-[#4B4F58]"
-            }`}
-          >
-            {subtitle}
-          </span>
-        )}
+            aria-hidden="true"
+            className="inline-block h-1.5 w-1.5 rounded-[2px] border border-[#111111] bg-[#D0FF00] sm:h-2 sm:w-2"
+          />
+        </span>
+        <span className="mt-[3px] block font-sans text-[10px] font-extrabold lowercase leading-none tracking-[0.025em] sm:text-[12px] md:text-[13px]">
+          recommender
+        </span>
       </span>
-    </>
+    </span>
   );
 }

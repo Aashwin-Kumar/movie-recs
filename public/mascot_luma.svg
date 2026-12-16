@@ -1,0 +1,276 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 486" width="400" height="486" role="img" aria-label="Owl Mascot">
+  <defs>
+    
+    <clipPath id="owl-clip">
+      <path d="M 200,55
+               C 162,55 134,63 115,75
+               C 92,62 70,38 54,5
+               C 43,34 40,68 42,96
+               C 44,110 47,121 49,129
+               C 25,163 5,212 5,266
+               C 5,376 82,481 200,481
+               C 318,481 395,376 395,266
+               C 395,212 375,163 351,129
+               C 353,121 356,110 358,96
+               C 360,68 357,34 346,5
+               C 330,38 308,62 285,75
+               C 266,63 238,55 200,55 Z" />
+    </clipPath>
+
+    
+    <linearGradient id="body-grad" x1="16%" y1="92%" x2="86%" y2="10%">
+      <stop offset="0%" stop-color="#221d74" />
+      <stop offset="24%" stop-color="#4e2286" />
+      <stop offset="48%" stop-color="#962381" />
+      <stop offset="70%" stop-color="#e54569" />
+      <stop offset="88%" stop-color="#f57a4b" />
+      <stop offset="100%" stop-color="#fcbc3c" />
+    </linearGradient>
+
+    
+    <radialGradient id="forehead-glow" cx="54%" cy="17%" r="48%" fx="56%" fy="13%">
+      <stop offset="0%" stop-color="#f88649" stop-opacity="0.92" />
+      <stop offset="50%" stop-color="#f26957" stop-opacity="0.60" />
+      <stop offset="100%" stop-color="#c43375" stop-opacity="0" />
+    </radialGradient>
+
+    
+    <radialGradient id="belly-left-shade" cx="22%" cy="84%" r="54%">
+      <stop offset="0%" stop-color="#1e1c73" stop-opacity="0.90" />
+      <stop offset="55%" stop-color="#3f2385" stop-opacity="0.42" />
+      <stop offset="100%" stop-color="#6b258b" stop-opacity="0" />
+    </radialGradient>
+
+    
+    <radialGradient id="belly-right-glow" cx="84%" cy="66%" r="44%">
+      <stop offset="0%" stop-color="#e13b6f" stop-opacity="0.72" />
+      <stop offset="58%" stop-color="#a2227c" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#5d2386" stop-opacity="0" />
+    </radialGradient>
+
+    
+    <linearGradient id="bottom-rim-grad" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#2c196e" stop-opacity="0" />
+      <stop offset="55%" stop-color="#28186c" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#1f145c" stop-opacity="0.62" />
+    </linearGradient>
+
+    
+    <linearGradient id="left-ear-dark" x1="15%" y1="5%" x2="85%" y2="95%">
+      <stop offset="0%" stop-color="#c22e77" />
+      <stop offset="55%" stop-color="#ac2575" />
+      <stop offset="100%" stop-color="#87217e" stop-opacity="0" />
+    </linearGradient>
+
+    
+    <linearGradient id="left-ear-bright" x1="5%" y1="0%" x2="95%" y2="95%">
+      <stop offset="0%" stop-color="#f2675d" />
+      <stop offset="55%" stop-color="#f45d58" />
+      <stop offset="85%" stop-color="#f3695b" stop-opacity="0.75" />
+      <stop offset="100%" stop-color="#f26b5c" stop-opacity="0" />
+    </linearGradient>
+
+    
+    <linearGradient id="right-ear-dark" x1="85%" y1="5%" x2="15%" y2="95%">
+      <stop offset="0%" stop-color="#ec953a" />
+      <stop offset="55%" stop-color="#df7740" />
+      <stop offset="100%" stop-color="#e55c54" stop-opacity="0" />
+    </linearGradient>
+
+    
+    <linearGradient id="right-ear-bright" x1="95%" y1="0%" x2="5%" y2="95%">
+      <stop offset="0%" stop-color="#ffd03e" />
+      <stop offset="52%" stop-color="#fec334" />
+      <stop offset="82%" stop-color="#fba53d" stop-opacity="0.80" />
+      <stop offset="100%" stop-color="#f68849" stop-opacity="0" />
+    </linearGradient>
+
+    
+    <linearGradient id="left-brow-shade" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#9e2274" stop-opacity="0.38" />
+      <stop offset="100%" stop-color="#d43b6b" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="right-brow-shade" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#cc5c3d" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#e65a56" stop-opacity="0" />
+    </linearGradient>
+
+    
+    <radialGradient id="pupil-grad" cx="42%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#2e145b" />
+      <stop offset="60%" stop-color="#26104c" />
+      <stop offset="100%" stop-color="#1b0b3c" />
+    </radialGradient>
+
+    
+    <linearGradient id="gold-star-grad" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#ffe58a" />
+      <stop offset="55%" stop-color="#f7c152" />
+      <stop offset="100%" stop-color="#df9a36" />
+    </linearGradient>
+
+    
+    <linearGradient id="left-cheek-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f87c7e" />
+      <stop offset="100%" stop-color="#ef627f" />
+    </linearGradient>
+    <linearGradient id="right-cheek-grad" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f87c82" />
+      <stop offset="100%" stop-color="#ef6181" />
+    </linearGradient>
+
+    
+    <linearGradient id="beak-grad" x1="30%" y1="0%" x2="70%" y2="100%">
+      <stop offset="0%" stop-color="#fdd167" />
+      <stop offset="48%" stop-color="#f8b449" />
+      <stop offset="100%" stop-color="#ec892c" />
+    </linearGradient>
+
+    
+    <linearGradient id="beak-highlight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffeaa3" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#f8b449" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+
+  
+  <g id="body-base">
+    <path id="owl-silhouette" fill="url(#body-grad)" d="M 200,55
+             C 162,55 134,63 115,75
+             C 92,62 70,38 54,5
+             C 43,34 40,68 42,96
+             C 44,110 47,121 49,129
+             C 25,163 5,212 5,266
+             C 5,376 82,481 200,481
+             C 318,481 395,376 395,266
+             C 395,212 375,163 351,129
+             C 353,121 356,110 358,96
+             C 360,68 357,34 346,5
+             C 330,38 308,62 285,75
+             C 266,63 238,55 200,55 Z" />
+
+    <g clip-path="url(#owl-clip)">
+      <rect x="0" y="0" width="400" height="486" fill="url(#forehead-glow)" />
+      <rect x="0" y="0" width="400" height="486" fill="url(#belly-left-shade)" />
+      <rect x="0" y="0" width="400" height="486" fill="url(#belly-right-glow)" />
+
+      
+      <path id="left-ear-fold" fill="url(#left-ear-dark)" d="M 54,5
+               C 43,34 40,68 42,96
+               C 44,110 47,121 49,129
+               C 38,146 28,166 22,188
+               C 42,150 72,126 116,120
+               C 138,117 156,122 172,130
+               C 146,108 118,96 92,86
+               C 68,76 58,48 54,5 Z" />
+
+      
+      <path id="left-ear-highlight" fill="url(#left-ear-bright)" d="M 54,5
+               C 58,46 72,75 100,88
+               C 126,100 152,110 174,126
+               C 158,97 137,80 115,75
+               C 92,62 70,38 54,5 Z" />
+
+      
+      <path id="right-ear-fold" fill="url(#right-ear-dark)" d="M 346,5
+               C 357,34 360,68 358,96
+               C 356,110 353,121 351,129
+               C 362,146 372,166 378,188
+               C 358,150 328,126 284,120
+               C 262,117 244,122 228,130
+               C 254,108 282,96 308,86
+               C 332,76 342,48 346,5 Z" />
+
+      
+      <path id="right-ear-highlight" fill="url(#right-ear-bright)" d="M 346,5
+               C 342,46 328,75 300,88
+               C 274,100 248,110 226,126
+               C 242,97 263,80 285,75
+               C 308,62 330,38 346,5 Z" />
+
+      
+      <path id="left-brow-shadow" fill="url(#left-brow-shade)" d="M 52,152 C 74,118 124,106 168,124 C 128,118 82,129 52,152 Z" />
+      <path id="right-brow-shadow" fill="url(#right-brow-shade)" d="M 348,152 C 326,118 276,106 232,124 C 272,118 318,129 348,152 Z" />
+
+      
+      <path id="bottom-rim-shadow" fill="url(#bottom-rim-grad)" d="M 10,360
+               C 48,426 116,458 200,458
+               C 284,458 352,426 390,360
+               L 390,486 L 10,486 Z" />
+    </g>
+  </g>
+
+  
+  <g id="eyes">
+    <ellipse id="left-eye-white" cx="124.5" cy="209.5" rx="66" ry="79.5" fill="#ffffff" />
+    <ellipse id="right-eye-white" cx="275.5" cy="209.5" rx="66" ry="79.5" fill="#ffffff" />
+
+    <circle id="left-pupil" cx="133.5" cy="209.8" r="46" fill="url(#pupil-grad)" />
+    <circle id="right-pupil" cx="266.5" cy="209.8" r="46" fill="url(#pupil-grad)" />
+
+    
+    <g id="left-eye-highlights">
+      <path fill="#ffffff" d="M 121.5,175.5
+               Q 123.5,196 141.5,198.5
+               Q 123.5,201 121.5,221.5
+               Q 119.5,201 101.5,198.5
+               Q 119.5,196 121.5,175.5 Z" />
+      <path fill="url(#gold-star-grad)" d="M 149.2,202.5
+               Q 150.6,214.5 161.2,216.0
+               Q 150.6,217.5 149.2,229.5
+               Q 147.8,217.5 137.2,216.0
+               Q 147.8,214.5 149.2,202.5 Z" />
+      <path fill="url(#gold-star-grad)" opacity="0.92" d="M 106.0,230.0
+               C 103.8,232.2 104.8,236.5 109.0,240.0
+               C 114.2,244.4 121.5,247.0 127.5,246.8
+               C 131.0,246.6 132.4,244.2 130.5,242.4
+               C 128.5,240.7 122.2,239.8 116.5,236.5
+               C 112.2,234.0 108.8,228.0 106.0,230.0 Z" />
+    </g>
+
+    
+    <g id="right-eye-highlights">
+      <path fill="#ffffff" d="M 250.5,174.5
+               Q 252.5,194.5 270.0,197.0
+               Q 252.5,199.5 250.5,219.5
+               Q 248.5,199.5 231.0,197.0
+               Q 248.5,194.5 250.5,174.5 Z" />
+      <path fill="url(#gold-star-grad)" d="M 279.5,203.0
+               Q 280.9,215.0 291.5,216.5
+               Q 280.9,218.0 279.5,230.0
+               Q 278.1,218.0 267.5,216.5
+               Q 278.1,215.0 279.5,203.0 Z" />
+      <path fill="url(#gold-star-grad)" opacity="0.92" d="M 294.0,230.0
+               C 296.2,232.2 295.2,236.5 291.0,240.0
+               C 285.8,244.4 278.5,247.0 272.5,246.8
+               C 269.0,246.6 267.6,244.2 269.5,242.4
+               C 271.5,240.7 277.8,239.8 283.5,236.5
+               C 287.8,234.0 291.2,228.0 294.0,230.0 Z" />
+    </g>
+  </g>
+
+  
+  <g id="cheeks">
+    <ellipse id="left-cheek" cx="81.5" cy="295" rx="33" ry="21" transform="rotate(15 81.5 295)" fill="url(#left-cheek-grad)" />
+    <ellipse id="right-cheek" cx="318.5" cy="295" rx="33" ry="21" transform="rotate(-15 318.5 295)" fill="url(#right-cheek-grad)" />
+  </g>
+
+  
+  <g id="beak">
+    <path fill="#4a1448" opacity="0.34" d="M 183,279
+             C 183,292 195,310 200,313
+             C 205,310 217,292 217,279
+             C 217,271 209,264 200,264
+             C 191,264 183,271 183,279 Z" />
+    <path id="beak-main" fill="url(#beak-grad)" d="M 200,254
+             C 188,254 180,264 180,275
+             C 180,287 193,303 200,308
+             C 207,303 220,287 220,275
+             C 220,264 212,254 200,254 Z" />
+    <path id="beak-shine" fill="url(#beak-highlight)" d="M 200,257
+             C 191,257 185,264 185,273
+             C 185,281 193,293 199,298
+             C 197,288 197,276 200,268
+             C 202,262 204,258 200,257 Z" />
+  </g>
+</svg>

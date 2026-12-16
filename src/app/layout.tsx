@@ -22,6 +22,20 @@ export const metadata: Metadata = {
     canonical: buildCanonicalUrl("/"),
   },
   manifest: "/site.webmanifest",
+  icons: {
+    icon: [
+      { url: "/favicon.svg?v=3", type: "image/svg+xml" },
+      { url: "/favicon.ico?v=3", sizes: "16x16 32x32 48x48" },
+      { url: "/favicon-16x16.png?v=3", sizes: "16x16", type: "image/png" },
+      { url: "/favicon-32x32.png?v=3", sizes: "32x32", type: "image/png" },
+      { url: "/favicon-48x48.png?v=3", sizes: "48x48", type: "image/png" },
+      { url: "/web-app-manifest-192x192.png?v=3", sizes: "192x192", type: "image/png" },
+    ],
+    shortcut: ["/favicon.ico?v=3"],
+    apple: [
+      { url: "/apple-touch-icon.png?v=3", sizes: "180x180", type: "image/png" },
+    ],
+  },
   verification: {
     google: "wQFHb6y6fZVnGXUQvGI-eOeJl4uZUTsArUd9yeUDVRU",
   },
@@ -32,12 +46,21 @@ export const metadata: Metadata = {
       "Need a movie to watch? Get free movie suggestions and personalised recommendations based on your mood, genres and movie-night preferences. No signup required.",
     url: buildCanonicalUrl("/"),
     type: "website",
+    images: [
+      {
+        url: "/web-app-manifest-512x512.png",
+        width: 512,
+        height: 512,
+        alt: "Luma — FilmRecommender owl mascot",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "FilmRecommender — Personalized Movie Suggestions & Recommendations",
     description:
       "Need a movie to watch? Get free movie suggestions and personalised recommendations based on your mood, genres and movie-night preferences. No signup required.",
+    images: ["/web-app-manifest-512x512.png"],
   },
 };
 
@@ -49,6 +72,13 @@ const siteIdentitySchema = {
       "@id": `${siteUrl}/#organization`,
       name: "FilmRecommender",
       url: `${siteUrl}/`,
+      logo: {
+        "@type": "ImageObject",
+        url: `${siteUrl}/web-app-manifest-512x512.png`,
+        width: 512,
+        height: 512,
+      },
+      image: `${siteUrl}/web-app-manifest-512x512.png`,
     },
     {
       "@type": "WebSite",
