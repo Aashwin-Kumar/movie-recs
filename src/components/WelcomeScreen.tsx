@@ -31,11 +31,11 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
 
       {/* Main H1 */}
       <h1
-        style={{ fontSize: "clamp(1.65rem, 7.2vw, 4.5rem)" }}
-        className="mt-5 max-w-full text-balance font-display uppercase leading-[1.12] tracking-tight text-[#111111] sm:mt-6"
+        style={{ fontSize: "clamp(1.85rem, 7.6vw, 4.75rem)" }}
+        className="mt-5 max-w-full font-display uppercase leading-[1.02] tracking-tight text-[#111111] sm:mt-6"
       >
-        STOP SCROLLING.{" "}
-        <span className="bg-[linear-gradient(transparent_62%,#D0FF00_62%,#D0FF00_94%,transparent_94%)] px-1 text-[#111111]">
+        <span className="block">STOP SCROLLING.</span>
+        <span className="mt-1 block text-[#008C96] drop-shadow-[2px_2px_0px_rgba(17,17,17,0.14)]">
           START WATCHING.
         </span>
       </h1>
