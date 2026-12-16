@@ -23,25 +23,25 @@ const GUIDE_CARD_STYLES: Record<
   }
 > = {
   "/mood-movie-recommendations": {
-    color: "#D0FF00",
+    color: "nb-swatch-lime",
     badge: "5 Mood Lists",
     icon: Sparkles,
     tags: ["Funny", "Feel-good", "Mind-bending", "Suspenseful"],
   },
   "/hidden-gem-movies": {
-    color: "#00BCC8",
+    color: "nb-swatch-teal",
     badge: "Under the Radar",
     icon: Gem,
     tags: ["Indie Standouts", "World Cinema", "Sleeper Hits"],
   },
   "/recent-movie-recommendations": {
-    color: "#FFD400",
+    color: "nb-swatch-gold",
     badge: "2020s Picks",
     icon: Calendar,
     tags: ["Modern Hits", "Sci-Fi", "Acclaimed Dramas"],
   },
   "/action-movie-recommendations": {
-    color: "#FF5C8D",
+    color: "nb-swatch-pink",
     badge: "High-Octane",
     icon: Flame,
     tags: ["Thrillers", "Heists", "Martial Arts"],
@@ -144,8 +144,7 @@ export default function HomePage() {
               <div key={guide.href} className="relative flex h-full flex-col pt-3">
                 <div
                   aria-hidden="true"
-                  className="absolute left-4 top-0 h-4 w-24 rounded-t-lg border-[2.5px] border-b-0 border-[#111111]"
-                  style={{ backgroundColor: style.color }}
+                  className={`absolute left-4 top-0 h-4 w-24 rounded-t-lg border-[2.5px] border-b-0 border-[#111111] ${style.color}`}
                 />
                 <Link
                   href={guide.href}
@@ -154,8 +153,7 @@ export default function HomePage() {
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-xl border-2 border-[#111111] text-[#111111]"
-                        style={{ backgroundColor: style.color }}
+                        className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border-2 border-[#111111] text-[#111111] ${style.color}`}
                       >
                         <Icon className="h-5 w-5 stroke-[2.5]" aria-hidden="true" />
                       </span>

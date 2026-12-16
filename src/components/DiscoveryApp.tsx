@@ -127,18 +127,18 @@ const MOOD_ICONS: Record<MoodId, typeof Laugh> = {
 
 // Neo-brutalist folder tab + icon box fills inspired by both references
 const MOOD_SWATCH: Record<MoodId, { tab: string; iconBg: string }> = {
-  funny: { tab: "#D0FF00", iconBg: "#D0FF00" },
-  "feel-good": { tab: "#00BCC8", iconBg: "#00BCC8" },
-  "mind-bending": { tab: "#D0FF00", iconBg: "#D0FF00" },
-  emotional: { tab: "#FF5C8D", iconBg: "#FF5C8D" },
-  suspenseful: { tab: "#00BCC8", iconBg: "#00BCC8" },
-  action: { tab: "#FFD400", iconBg: "#FFD400" },
-  relaxing: { tab: "#00BCC8", iconBg: "#00BCC8" },
-  adventurous: { tab: "#D0FF00", iconBg: "#D0FF00" },
-  horror: { tab: "#FF5C8D", iconBg: "#FF5C8D" },
-  romantic: { tab: "#FF5C8D", iconBg: "#FF5C8D" },
-  crime: { tab: "#FFD400", iconBg: "#FFD400" },
-  mystery: { tab: "#00BCC8", iconBg: "#00BCC8" },
+  funny: { tab: "nb-swatch-lime", iconBg: "nb-swatch-lime" },
+  "feel-good": { tab: "nb-swatch-teal", iconBg: "nb-swatch-teal" },
+  "mind-bending": { tab: "nb-swatch-lime", iconBg: "nb-swatch-lime" },
+  emotional: { tab: "nb-swatch-pink", iconBg: "nb-swatch-pink" },
+  suspenseful: { tab: "nb-swatch-teal", iconBg: "nb-swatch-teal" },
+  action: { tab: "nb-swatch-gold", iconBg: "nb-swatch-gold" },
+  relaxing: { tab: "nb-swatch-teal", iconBg: "nb-swatch-teal" },
+  adventurous: { tab: "nb-swatch-lime", iconBg: "nb-swatch-lime" },
+  horror: { tab: "nb-swatch-pink", iconBg: "nb-swatch-pink" },
+  romantic: { tab: "nb-swatch-pink", iconBg: "nb-swatch-pink" },
+  crime: { tab: "nb-swatch-gold", iconBg: "nb-swatch-gold" },
+  mystery: { tab: "nb-swatch-teal", iconBg: "nb-swatch-teal" },
 };
 
 const OCCASION_ICONS: Record<OccasionId, typeof User> = {
@@ -149,10 +149,10 @@ const OCCASION_ICONS: Record<OccasionId, typeof User> = {
 };
 
 const OCCASION_SWATCH: Record<OccasionId, string> = {
-  alone: "#00BCC8",
-  partner: "#FF5C8D",
-  friends: "#D0FF00",
-  family: "#FFD400",
+  alone: "nb-swatch-teal",
+  partner: "nb-swatch-pink",
+  friends: "nb-swatch-lime",
+  family: "nb-swatch-gold",
 };
 
 const DISCOVERY_ICONS: Record<DiscoveryMode, typeof TrendingUp> = {
@@ -162,9 +162,9 @@ const DISCOVERY_ICONS: Record<DiscoveryMode, typeof TrendingUp> = {
 };
 
 const DISCOVERY_SWATCH: Record<DiscoveryMode, string> = {
-  popular: "#FFD400",
-  balanced: "#00BCC8",
-  "hidden-gems": "#D0FF00",
+  popular: "nb-swatch-gold",
+  balanced: "nb-swatch-teal",
+  "hidden-gems": "nb-swatch-lime",
 };
 
 interface DiscoveryAppProps {
@@ -1177,7 +1177,7 @@ export function DiscoveryApp({
                           isCurrent
                             ? "bg-[#111111] text-[#D0FF00] shadow-[3px_3px_0px_#00BCC8]"
                             : !canAccess
-                            ? "cursor-not-allowed bg-white/60 text-[#4B4F58] opacity-45 shadow-none"
+                            ? "nb-step-locked shadow-none"
                             : isDone
                             ? "bg-[#D0FF00] text-[#111111] shadow-[2px_2px_0px_#111111]"
                             : "bg-white text-[#111111] shadow-[2px_2px_0px_#111111] hover:bg-[#00BCC8]/20"
@@ -1287,8 +1287,7 @@ export function DiscoveryApp({
                         <div key={mood.id} className="relative sm:pt-3">
                           <div
                             aria-hidden="true"
-                            className="absolute left-3.5 top-0 hidden h-4 w-20 rounded-t-lg border-[2.5px] border-b-0 border-[#111111] sm:block"
-                            style={{ backgroundColor: swatch.tab }}
+                            className={`absolute left-3.5 top-0 hidden h-4 w-20 rounded-t-lg border-[2.5px] border-b-0 border-[#111111] sm:block ${swatch.tab}`}
                           />
                           <button
                             type="button"
@@ -1299,13 +1298,8 @@ export function DiscoveryApp({
                           >
                             <span
                               className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border-2 border-[#111111] text-[#111111] ${
-                                isSelected ? "nb-selected-icon" : ""
+                                isSelected ? "nb-selected-icon" : swatch.iconBg
                               }`}
-                              style={
-                                isSelected
-                                  ? undefined
-                                  : { backgroundColor: swatch.iconBg }
-                              }
                             >
                               <Icon
                                 className="h-5 w-5 stroke-[2.4]"
@@ -1384,8 +1378,7 @@ export function DiscoveryApp({
                         <div key={occ.id} className="relative pt-2.5 sm:pt-3">
                           <div
                             aria-hidden="true"
-                            className="absolute left-3.5 top-0 h-3.5 w-20 rounded-t-lg border-[2.5px] border-b-0 border-[#111111] sm:left-4 sm:h-4 sm:w-24"
-                            style={{ backgroundColor: swatch }}
+                            className={`absolute left-3.5 top-0 h-3.5 w-20 rounded-t-lg border-[2.5px] border-b-0 border-[#111111] sm:left-4 sm:h-4 sm:w-24 ${swatch}`}
                           />
                           <button
                             type="button"
@@ -1396,13 +1389,8 @@ export function DiscoveryApp({
                           >
                             <span
                               className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#111111] text-[#111111] sm:h-13 sm:w-13 ${
-                                isSelected ? "nb-selected-icon" : ""
+                                isSelected ? "nb-selected-icon" : swatch
                               }`}
-                              style={
-                                isSelected
-                                  ? undefined
-                                  : { backgroundColor: swatch }
-                              }
                             >
                               <Icon
                                 className="h-5 w-5 stroke-[2.4] sm:h-6 sm:w-6"
@@ -1473,8 +1461,7 @@ export function DiscoveryApp({
                         <div key={opt.id} className="relative pt-2.5 sm:pt-3">
                           <div
                             aria-hidden="true"
-                            className="absolute left-3.5 top-0 h-3.5 w-20 rounded-t-lg border-[2.5px] border-b-0 border-[#111111] sm:left-4 sm:h-4 sm:w-24"
-                            style={{ backgroundColor: swatch }}
+                            className={`absolute left-3.5 top-0 h-3.5 w-20 rounded-t-lg border-[2.5px] border-b-0 border-[#111111] sm:left-4 sm:h-4 sm:w-24 ${swatch}`}
                           />
                           <button
                             type="button"
@@ -1488,13 +1475,8 @@ export function DiscoveryApp({
                             <div className="flex shrink-0 items-center justify-between gap-2">
                               <span
                                 className={`flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#111111] text-[#111111] sm:h-11 sm:w-11 ${
-                                  isSelected ? "nb-selected-icon" : ""
+                                  isSelected ? "nb-selected-icon" : swatch
                                 }`}
-                                style={
-                                  isSelected
-                                    ? undefined
-                                    : { backgroundColor: swatch }
-                                }
                               >
                                 <Icon
                                   className="h-5 w-5 stroke-[2.4]"

@@ -291,6 +291,67 @@ html[data-theme="dark"] .border-\[\#111111\]\/20 {
   border-color: rgba(243, 245, 252, 0.16) !important;
 }
 
+/* Theme-aware Neo-Brutalist accent swatches (tabs & icon boxes) */
+.nb-swatch-lime {
+  background-color: #d0ff00;
+  color: #111111;
+}
+.nb-swatch-teal {
+  background-color: #00bcc8;
+  color: #111111;
+}
+.nb-swatch-gold {
+  background-color: #ffd400;
+  color: #111111;
+}
+.nb-swatch-pink {
+  background-color: #ff5c8d;
+  color: #111111;
+}
+
+html[data-theme="dark"] .nb-swatch-lime {
+  background-color: #9ec226 !important;
+  color: #0d0e14 !important;
+  border-color: #0b0c12 !important;
+}
+html[data-theme="dark"] .nb-swatch-teal {
+  background-color: #20a7b2 !important;
+  color: #0d0e14 !important;
+  border-color: #0b0c12 !important;
+}
+html[data-theme="dark"] .nb-swatch-gold {
+  background-color: #d9b626 !important;
+  color: #0d0e14 !important;
+  border-color: #0b0c12 !important;
+}
+html[data-theme="dark"] .nb-swatch-pink {
+  background-color: #e0527d !important;
+  color: #0d0e14 !important;
+  border-color: #0b0c12 !important;
+}
+
+html[data-theme="dark"] .nb-swatch-lime *,
+html[data-theme="dark"] .nb-swatch-teal *,
+html[data-theme="dark"] .nb-swatch-gold *,
+html[data-theme="dark"] .nb-swatch-pink * {
+  color: #0d0e14 !important;
+}
+
+/* Locked step pill in discovery nav */
+.nb-step-locked {
+  background-color: rgba(255, 255, 255, 0.72);
+  color: #4b4f58;
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+html[data-theme="dark"] .nb-step-locked {
+  background-color: #171923 !important;
+  border-color: #2e3347 !important;
+  color: #9aa2b8 !important;
+  opacity: 0.78;
+}
+
 /* Selected option cards (Mood / Occasion / Discovery) */
 .nb-selected-card {
   background-color: #d0ff00 !important;
