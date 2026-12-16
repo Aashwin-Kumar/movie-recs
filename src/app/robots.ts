@@ -13,14 +13,22 @@ export default function robots(): MetadataRoute.Robots {
   }
 
   const siteUrl = getProductionSiteUrl();
+  const disallow = ["/api/", "/*?*"];
 
   return {
     rules: [
       {
-        userAgent: "*",
+        userAgent: [
+          "Googlebot",
+          "Bingbot",
+          "OAI-SearchBot",
+          "GPTBot",
+          "ClaudeBot",
+          "PerplexityBot",
+          "*",
+        ],
         allow: "/",
-        // Prevent indexing API routes or temporary query-string filter combinations.
-        disallow: ["/api/", "/*?*"],
+        disallow,
       },
     ],
     sitemap: `${siteUrl}/sitemap.xml`,

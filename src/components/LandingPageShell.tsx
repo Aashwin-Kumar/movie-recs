@@ -73,9 +73,21 @@ export function LandingPageShell({
       item: {
         "@type": "Movie",
         name: movie.title,
-        dateCreated: String(movie.releaseYear),
+        datePublished: String(movie.releaseYear),
         genre: movie.genres,
         description: movie.overview,
+        ...(movie.posterUrl ? { image: movie.posterUrl } : {}),
+        ...(movie.rating !== null && movie.voteCount !== null && movie.voteCount > 0
+          ? {
+              aggregateRating: {
+                "@type": "AggregateRating",
+                ratingValue: Number(movie.rating.toFixed(1)),
+                bestRating: 10,
+                worstRating: 0,
+                ratingCount: movie.voteCount,
+              },
+            }
+          : {}),
       },
     })),
   };

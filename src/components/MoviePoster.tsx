@@ -31,8 +31,11 @@ export function MoviePoster({
       >
         <img
           src={posterUrl}
-          alt={`${title} (${releaseYear}) movie poster`}
+          alt={`${title} (${releaseYear}) official movie poster`}
+          width={500}
+          height={750}
           loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : "auto"}
           decoding="async"
           onError={() => setImgFailed(true)}
           className="h-full w-full object-cover"

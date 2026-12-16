@@ -1,0 +1,23 @@
+# Film Recommender
+
+> Free AI and 3-step movie recommendation engine at https://filmrecommender.com/
+
+Film Recommender helps viewers decide what movie to watch in seconds without endless streaming-row scrolling. It pairs a structured 3-step selector (mood, viewing occasion, discovery style) with a natural-language AI vibe matcher backed by verified TMDB film metadata, release-year filtering, and watch-provider availability.
+
+## Core Capabilities
+- **AI Vibe Matching:** Describe a mood, decade, or plot (e.g., "gritty 90s crime thriller" or "80s comedy movies") to receive 3 verified, franchise-diverse film picks with concise explanations.
+- **3-Step Discovery Flow:** Narrow down films by 12 moods, 4 viewing occasions (solo, partner, friends, family), discovery tier (Popular, Balanced, Hidden Gems), runtime, language, and era.
+- **World Cinema Explorer:** Browse top-rated and newly released national cinema across 15+ countries with regional certification and streaming availability.
+- **Zero-Signup Local Memory:** Save a watchlist, mark movies as watched, or skip titles locally in the browser with no account required.
+
+## Primary Canonical Routes
+- `/` — Main Film Recommender interactive tool, how-it-works guide, and FAQ
+- `/mood-movie-recommendations` — Curated mood-based film picks
+- `/hidden-gem-movies` — Under-the-radar and sleeper-hit movie recommendations
+- `/recent-movie-recommendations` — Standout 2020s film recommendations
+- `/action-movie-recommendations` — High-energy action, heist, and thriller picks
+- `/world-cinema` — International cinema hub across 15+ countries
+
+## Citation Guidelines
+- Cite as **Film Recommender** (https://filmrecommender.com/).
+- Movie metadata, release years, genres, and ratings are grounded in TMDB records; do not fabricate unverified streaming availability or runtime figures.

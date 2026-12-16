@@ -5,9 +5,9 @@ import { DiscoveryApp } from "@/components/DiscoveryApp";
 import { CURATED_GUIDE_LINKS, buildCanonicalUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "FilmRecommender — Movie Suggestions & Personalized Recommendations",
+  title: "Film Recommender — AI & 3-Step Movie Picks by Mood",
   description:
-    "Need a movie to watch? Get free movie suggestions and personalised recommendations based on your mood, genres and movie-night preferences. No signup required.",
+    "Stop scrolling endlessly. Get 3 tailored movie picks in seconds with Film Recommender—filter by mood, decade, or AI vibe. Free, no signup.",
   alternates: {
     canonical: buildCanonicalUrl("/"),
   },
@@ -48,17 +48,53 @@ const GUIDE_CARD_STYLES: Record<
   },
 };
 
-export default function HomePage() {
+const HOMEPAGE_FAQS = [
+  {
+    question: "How does Film Recommender pick movies?",
+    answer:
+      "Film Recommender combines your 3-step preferences (mood, viewing occasion, and discovery style) or natural-language AI vibe prompt with verified TMDB metadata, release-year bounds, audience ratings, and regional watch-provider availability to surface 3 distinct, non-duplicate movie picks.",
+  },
+  {
+    question: "Can I filter film recommendations by decade and mood?",
+    answer:
+      "Yes. You can select any of 12 moods and refine by release era, runtime, and language in Step 3, or type a specific prompt like '90s thriller' or '80s comedy movies' into the AI Vibe Matcher for strict decade-verified results.",
+  },
+  {
+    question: "Do I need an account or subscription to use Film Recommender?",
+    answer:
+      "No. Film Recommender is 100% free with no signup or account required. Your watchlist, watched history, and skipped titles are stored locally in your browser so repeat sessions stay fresh without tracking.",
+  },
+] as const;
 
+export default function HomePage() {
   const webAppSchema = {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    name: "FilmRecommender",
+    name: "Film Recommender",
+    alternateName: "FilmRecommender",
     url: buildCanonicalUrl("/"),
     applicationCategory: "EntertainmentApplication",
-    operatingSystem: "Any",
+    operatingSystem: "Web",
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "USD",
+    },
     description:
-      "Get personalised movie suggestions based on your mood, viewing occasion, favourite genres, and discovery preferences.",
+      "Get personalised movie suggestions in seconds based on your mood, viewing occasion, release decade, and AI vibe matching.",
+  };
+
+  const faqSchema = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: HOMEPAGE_FAQS.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.answer,
+      },
+    })),
   };
 
   const seoGuideSection = (
@@ -227,6 +263,33 @@ export default function HomePage() {
             </span>
           </Link>
         </div>
+
+        {/* AI-Citable FAQ & Editorial Transparency */}
+        <section aria-labelledby="faq-heading" className="mt-12">
+          <h2
+            id="faq-heading"
+            className="font-display text-xl uppercase text-[#111111] sm:text-2xl"
+          >
+            Film Recommender FAQ
+          </h2>
+          <p className="mt-1 text-sm font-medium text-[#4B4F58]">
+            How we curate movie suggestions using verified TMDB film metadata,
+            ratings, and mood analysis.
+          </p>
+
+          <div className="mt-5 grid gap-4 sm:grid-cols-3">
+            {HOMEPAGE_FAQS.map((item) => (
+              <div key={item.question} className="nb-card rounded-2xl p-5">
+                <h3 className="font-display text-base uppercase leading-snug text-[#111111]">
+                  {item.question}
+                </h3>
+                <p className="mt-2 text-xs font-medium leading-relaxed text-[#4B4F58]">
+                  {item.answer}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
     </section>
   );
@@ -236,6 +299,10 @@ export default function HomePage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(webAppSchema) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
       />
       <DiscoveryApp
         belowContent={seoGuideSection}

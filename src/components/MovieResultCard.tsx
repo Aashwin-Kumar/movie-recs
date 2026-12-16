@@ -228,6 +228,8 @@ export function MovieResultCard({
                           src={provider.logoUrl}
                           alt={provider.name}
                           title={provider.name}
+                          width={36}
+                          height={36}
                           loading="lazy"
                           decoding="async"
                           className="h-9 w-9 rounded-xl border-2 border-[#111111] bg-white object-cover shadow-[2px_2px_0px_#111111] transition hover:-translate-y-0.5"
@@ -404,6 +406,8 @@ export function MovieResultCard({
                       src={provider.logoUrl}
                       alt={provider.name}
                       title={provider.name}
+                      width={28}
+                      height={28}
                       loading="lazy"
                       decoding="async"
                       className="h-7 w-7 rounded-lg border-2 border-[#111111] bg-white object-cover shadow-[2px_2px_0px_#111111]"

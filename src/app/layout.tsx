@@ -11,10 +11,18 @@ const siteUrl = getProductionSiteUrl();
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  applicationName: "FilmRecommender",
-  title: "FilmRecommender — Personalized Movie Suggestions & Recommendations",
+  applicationName: "Film Recommender",
+  title: "Film Recommender — AI & 3-Step Movie Picks by Mood",
   description:
-    "Need a movie to watch? Get free movie suggestions and personalised recommendations based on your mood, genres and movie-night preferences. No signup required.",
+    "Stop scrolling endlessly. Get 3 tailored movie picks in seconds with Film Recommender—filter by mood, decade, or AI vibe. Free, no signup.",
+  keywords: [
+    "Film Recommender",
+    "movie recommender",
+    "AI movie recommendations",
+    "what movie should I watch",
+    "mood movie finder",
+    "hidden gem movies",
+  ],
   robots: preview
     ? { index: false, follow: false }
     : { index: true, follow: true },
@@ -40,10 +48,10 @@ export const metadata: Metadata = {
     google: "wQFHb6y6fZVnGXUQvGI-eOeJl4uZUTsArUd9yeUDVRU",
   },
   openGraph: {
-    siteName: "FilmRecommender",
-    title: "FilmRecommender — Personalized Movie Suggestions & Recommendations",
+    siteName: "Film Recommender",
+    title: "Film Recommender — AI & 3-Step Movie Picks by Mood",
     description:
-      "Need a movie to watch? Get free movie suggestions and personalised recommendations based on your mood, genres and movie-night preferences. No signup required.",
+      "Stop scrolling endlessly. Get 3 tailored movie picks in seconds with Film Recommender—filter by mood, decade, or AI vibe. Free, no signup.",
     url: buildCanonicalUrl("/"),
     type: "website",
     images: [
@@ -51,15 +59,15 @@ export const metadata: Metadata = {
         url: "/web-app-manifest-512x512.png",
         width: 512,
         height: 512,
-        alt: "Luma — FilmRecommender owl mascot",
+        alt: "Luma — Film Recommender owl mascot",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "FilmRecommender — Personalized Movie Suggestions & Recommendations",
+    title: "Film Recommender — AI & 3-Step Movie Picks by Mood",
     description:
-      "Need a movie to watch? Get free movie suggestions and personalised recommendations based on your mood, genres and movie-night preferences. No signup required.",
+      "Stop scrolling endlessly. Get 3 tailored movie picks in seconds with Film Recommender—filter by mood, decade, or AI vibe. Free, no signup.",
     images: ["/web-app-manifest-512x512.png"],
   },
 };
@@ -70,7 +78,8 @@ const siteIdentitySchema = {
     {
       "@type": "Organization",
       "@id": `${siteUrl}/#organization`,
-      name: "FilmRecommender",
+      name: "Film Recommender",
+      alternateName: "FilmRecommender",
       url: `${siteUrl}/`,
       logo: {
         "@type": "ImageObject",
@@ -83,7 +92,8 @@ const siteIdentitySchema = {
     {
       "@type": "WebSite",
       "@id": `${siteUrl}/#website`,
-      name: "FilmRecommender",
+      name: "Film Recommender",
+      alternateName: "FilmRecommender",
       url: `${siteUrl}/`,
       publisher: { "@id": `${siteUrl}/#organization` },
     },
