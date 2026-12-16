@@ -138,7 +138,7 @@ export function MovieResultCard({
           aria-hidden="true"
           className="absolute left-6 top-0 h-5 w-36 rounded-t-xl border-[3px] border-b-0 border-[#111111] bg-[#D0FF00]"
         />
-        <article className="nb-card-lg relative rounded-3xl p-4 sm:p-7">
+        <article className="nb-card-lg relative max-w-full rounded-3xl p-4 sm:p-7">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 sm:mb-5">
             <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#111111] bg-[#D0FF00] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#111111] shadow-[2px_2px_0px_#111111] sm:px-3.5 sm:text-xs">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
@@ -167,7 +167,7 @@ export function MovieResultCard({
 
             <div className="flex min-w-0 flex-col gap-3.5 sm:gap-4">
               <div>
-                <h2 className="font-display text-xl uppercase leading-snug text-[#111111] sm:text-4xl sm:leading-tight">
+                <h2 className="break-words font-display text-xl uppercase leading-snug text-[#111111] sm:text-4xl sm:leading-tight">
                   {movie.title}
                 </h2>
                 <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs font-bold text-[#111111] sm:text-sm">
@@ -328,7 +328,7 @@ export function MovieResultCard({
         aria-hidden="true"
         className="absolute left-5 top-0 h-4 w-28 rounded-t-lg border-[2.5px] border-b-0 border-[#111111] bg-[#00BCC8]"
       />
-      <article className="nb-card flex flex-1 flex-col justify-between rounded-3xl p-4 sm:p-5">
+      <article className="nb-card flex max-w-full flex-1 flex-col justify-between rounded-3xl p-4 sm:p-5">
         <div>
           <div className="mb-3 flex items-center justify-between gap-2">
             <span className="rounded-full border-2 border-[#111111] bg-[#FAFBF7] px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[#111111]">
@@ -350,7 +350,7 @@ export function MovieResultCard({
               posterUrl={movie.posterUrl}
             />
             <div className="flex min-w-0 flex-col gap-1.5">
-              <h3 className="font-display text-base uppercase leading-snug text-[#111111] sm:text-lg">
+              <h3 className="break-words font-display text-base uppercase leading-snug text-[#111111] sm:text-lg">
                 {movie.title}
               </h3>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-bold text-[#4B4F58]">

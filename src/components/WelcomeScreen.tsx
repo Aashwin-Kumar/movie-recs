@@ -25,14 +25,14 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
       className="animate-step mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-4 py-8 text-center sm:px-6 sm:py-12 lg:px-8"
     >
       {/* Eyebrow */}
-      <p className="inline-flex items-center rounded-full border-2 border-[#111111] bg-[#00BCC8] px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#111111] shadow-[3px_3px_0px_#111111] sm:px-4 sm:py-1.5 sm:text-xs sm:tracking-widest">
+      <p className="inline-flex max-w-full items-center rounded-full border-2 border-[#111111] bg-[#00BCC8] px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#111111] shadow-[3px_3px_0px_#111111] sm:px-4 sm:py-1.5 sm:text-xs sm:tracking-widest">
         YOUR PERSONAL MOVIE RECOMMENDER
       </p>
 
       {/* Main H1 */}
       <h1
-        style={{ fontSize: "clamp(1.85rem, 7.6vw, 4.75rem)" }}
-        className="mt-5 max-w-full font-display uppercase leading-[1.02] tracking-tight text-[#111111] sm:mt-6"
+        style={{ fontSize: "clamp(1.45rem, 6.2vw, 4.75rem)" }}
+        className="mt-5 w-full max-w-full break-words font-display uppercase leading-[1.04] tracking-tight text-[#111111] sm:mt-6"
       >
         <span className="block">STOP SCROLLING.</span>
         <span className="mt-1 block text-[#008C96] drop-shadow-[2px_2px_0px_rgba(17,17,17,0.14)]">

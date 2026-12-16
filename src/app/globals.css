@@ -20,6 +20,8 @@ html {
   background-color: var(--bg-canvas);
   color: var(--ink);
   color-scheme: light;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 body {
@@ -27,6 +29,7 @@ body {
   color: var(--ink);
   font-family: var(--font-sans);
   min-height: 100dvh;
+  max-width: 100%;
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
 }

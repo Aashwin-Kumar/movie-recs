@@ -1194,7 +1194,7 @@ export function DiscoveryApp({
   return (
     <>
       {step === "welcome" ? (
-        <div className="flex min-h-dvh flex-col">
+        <div className="flex min-h-dvh w-full max-w-full flex-col overflow-x-clip">
           {renderHeader(false)}
           <WelcomeScreen
             onStart={() => {
@@ -1206,7 +1206,7 @@ export function DiscoveryApp({
           />
         </div>
       ) : (
-        <div>
+        <div className="w-full max-w-full overflow-x-clip">
           {renderHeader(false)}
 
           {step !== "results" ? (
@@ -1375,7 +1375,7 @@ export function DiscoveryApp({
                           type="button"
                           disabled={aiVibeLoading}
                           onClick={() => void handleAiVibeSubmit(example)}
-                          className="rounded-lg border border-[#111111]/30 bg-[#FAFBF7] px-2 py-0.5 text-[11px] font-bold text-[#111111] transition hover:border-[#111111] hover:bg-[#D0FF00] disabled:opacity-50"
+                          className="max-w-full rounded-lg border border-[#111111]/30 bg-[#FAFBF7] px-2 py-0.5 text-left text-[11px] font-bold text-[#111111] transition hover:border-[#111111] hover:bg-[#D0FF00] disabled:opacity-50"
                         >
                           {example}
                         </button>
@@ -1383,14 +1383,14 @@ export function DiscoveryApp({
                     </div>
                   </form>
 
-                  <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 sm:gap-4">
+                  <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-4">
                     {MOOD_OPTIONS.map((mood) => {
                       const Icon = MOOD_ICONS[mood.id];
                       const swatch = MOOD_SWATCH[mood.id];
                       const isSelected = hasPickedMood && prefs.mood === mood.id;
 
                       return (
-                        <div key={mood.id} className="relative sm:pt-3">
+                        <div key={mood.id} className="relative min-w-0 sm:pt-3">
                           <div
                             aria-hidden="true"
                             className={`absolute left-3.5 top-0 hidden h-4 w-20 rounded-t-lg border-[2.5px] border-b-0 border-[#111111] sm:block ${swatch.tab}`}
@@ -1413,8 +1413,8 @@ export function DiscoveryApp({
                               />
                             </span>
 
-                            <div className="mt-3 sm:mt-5">
-                              <span className="block text-xs font-extrabold leading-tight text-[#111111] sm:text-lg">
+                            <div className="mt-3 w-full min-w-0 sm:mt-5">
+                              <span className="block break-words text-[11px] font-extrabold leading-tight text-[#111111] sm:text-lg">
                                 {mood.label}
                               </span>
                               <span className="mt-1 hidden text-xs font-medium leading-snug text-[#4B4F58] sm:block">
