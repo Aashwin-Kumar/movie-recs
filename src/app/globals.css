@@ -459,16 +459,45 @@ html[data-theme="dark"] .group:hover .group-hover\:bg-\[\#111111\] * {
   color: #d0ff00 !important;
 }
 
-/* Restore dark-surface cards nested inside bright hero banners (e.g. LandingPageShell hero eyebrow & intro) */
+/* Restore dark-surface cards nested inside bright hero/spotlight banners (e.g. More Like This spotlight, LandingPageShell) */
 html[data-theme="dark"] .bg-\[\#00BCC8\] .bg-white,
-html[data-theme="dark"] .bg-\[\#00BCC8\] .bg-white\/95 {
+html[data-theme="dark"] .bg-\[\#00BCC8\] .bg-white\/95,
+html[data-theme="dark"] .bg-\[\#00BCC8\] .nb-card,
+html[data-theme="dark"] .bg-\[\#00BCC8\] .nb-card-lg,
+html[data-theme="dark"] .bg-\[\#D0FF00\] .nb-card,
+html[data-theme="dark"] .bg-\[\#D0FF00\] .nb-card-lg {
   background-color: #171923 !important;
   color: #f3f5fc !important;
 }
 
 html[data-theme="dark"] .bg-\[\#00BCC8\] .bg-white *,
-html[data-theme="dark"] .bg-\[\#00BCC8\] .bg-white\/95 * {
+html[data-theme="dark"] .bg-\[\#00BCC8\] .bg-white\/95 *,
+html[data-theme="dark"] .bg-\[\#00BCC8\] .nb-card-lg *,
+html[data-theme="dark"] .bg-\[\#00BCC8\] .nb-card *,
+html[data-theme="dark"] .bg-\[\#D0FF00\] .nb-card-lg *,
+html[data-theme="dark"] .bg-\[\#D0FF00\] .nb-card * {
   color: #f3f5fc !important;
+}
+
+html[data-theme="dark"] .bg-\[\#00BCC8\] .nb-card-lg .text-\[\#4B4F58\],
+html[data-theme="dark"] .bg-\[\#00BCC8\] .nb-card .text-\[\#4B4F58\] {
+  color: #a1a8bd !important;
+}
+
+html[data-theme="dark"] .bg-\[\#00BCC8\] .nb-card-lg .text-\[\#33363F\],
+html[data-theme="dark"] .bg-\[\#00BCC8\] .nb-card .text-\[\#33363F\] {
+  color: #c7cde0 !important;
+}
+
+html[data-theme="dark"] .bg-\[\#00BCC8\] .nb-card-lg .bg-\[\#D0FF00\],
+html[data-theme="dark"] .bg-\[\#00BCC8\] .nb-card-lg .bg-\[\#D0FF00\] *,
+html[data-theme="dark"] .bg-\[\#00BCC8\] .nb-card-lg .bg-\[\#00BCC8\],
+html[data-theme="dark"] .bg-\[\#00BCC8\] .nb-card-lg .bg-\[\#00BCC8\] *,
+html[data-theme="dark"] .bg-\[\#00BCC8\] .nb-card-lg .bg-\[\#FFD400\],
+html[data-theme="dark"] .bg-\[\#00BCC8\] .nb-card-lg .bg-\[\#FFD400\] *,
+html[data-theme="dark"] .bg-\[\#00BCC8\] .nb-card-lg .bg-\[\#FF5C8D\],
+html[data-theme="dark"] .bg-\[\#00BCC8\] .nb-card-lg .bg-\[\#FF5C8D\] * {
+  color: #0d0e14 !important;
 }
 
 /* Keep icons inside accent badges dark */
