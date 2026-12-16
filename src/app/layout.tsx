@@ -12,16 +12,21 @@ const siteUrl = getProductionSiteUrl();
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   applicationName: "Film Recommender",
-  title: "Film Recommender — AI & 3-Step Movie Picks by Mood",
+  title: "Film Recommender | Movie Recommendations & Suggestions",
   description:
-    "Stop scrolling endlessly. Get 3 tailored movie picks in seconds with Film Recommender—filter by mood, decade, or AI vibe. Free, no signup.",
+    "Get good movie recommendations and personalized movie suggestions for Netflix or Prime Video by mood, decade, or AI vibe. Free, no signup.",
   keywords: [
-    "Film Recommender",
-    "movie recommender",
-    "AI movie recommendations",
-    "what movie should I watch",
-    "mood movie finder",
-    "hidden gem movies",
+    "film recommender",
+    "movies recommender",
+    "movie recommendations",
+    "movie suggestions",
+    "good movie recommendations",
+    "recent movie recommendations",
+    "movies recommended for me",
+    "netflix movie recommendations",
+    "movie recommendation on netflix",
+    "prime video movie recommendations",
+    "recommend the movie",
   ],
   robots: preview
     ? { index: false, follow: false }
@@ -49,9 +54,9 @@ export const metadata: Metadata = {
   },
   openGraph: {
     siteName: "Film Recommender",
-    title: "Film Recommender — AI & 3-Step Movie Picks by Mood",
+    title: "Film Recommender | Movie Recommendations & Suggestions",
     description:
-      "Stop scrolling endlessly. Get 3 tailored movie picks in seconds with Film Recommender—filter by mood, decade, or AI vibe. Free, no signup.",
+      "Get good movie recommendations and personalized movie suggestions for Netflix or Prime Video by mood, decade, or AI vibe. Free, no signup.",
     url: buildCanonicalUrl("/"),
     type: "website",
     images: [
@@ -59,15 +64,15 @@ export const metadata: Metadata = {
         url: "/web-app-manifest-512x512.png",
         width: 512,
         height: 512,
-        alt: "Luma — Film Recommender owl mascot",
+        alt: "Luma: Film Recommender owl mascot",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Film Recommender — AI & 3-Step Movie Picks by Mood",
+    title: "Film Recommender | Movie Recommendations & Suggestions",
     description:
-      "Stop scrolling endlessly. Get 3 tailored movie picks in seconds with Film Recommender—filter by mood, decade, or AI vibe. Free, no signup.",
+      "Get good movie recommendations and personalized movie suggestions for Netflix or Prime Video by mood, decade, or AI vibe. Free, no signup.",
     images: ["/web-app-manifest-512x512.png"],
   },
 };

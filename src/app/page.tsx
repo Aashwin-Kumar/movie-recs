@@ -5,9 +5,9 @@ import { DiscoveryApp } from "@/components/DiscoveryApp";
 import { CURATED_GUIDE_LINKS, buildCanonicalUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "Film Recommender — AI & 3-Step Movie Picks by Mood",
+  title: "Film Recommender | Movie Recommendations & Suggestions",
   description:
-    "Stop scrolling endlessly. Get 3 tailored movie picks in seconds with Film Recommender—filter by mood, decade, or AI vibe. Free, no signup.",
+    "Get good movie recommendations and personalized movie suggestions for Netflix or Prime Video by mood, decade, or AI vibe. Free, no signup.",
   alternates: {
     canonical: buildCanonicalUrl("/"),
   },
@@ -50,19 +50,19 @@ const GUIDE_CARD_STYLES: Record<
 
 const HOMEPAGE_FAQS = [
   {
-    question: "How does Film Recommender pick movies?",
+    question: "How does Film Recommender pick movies recommended for me?",
     answer:
-      "Film Recommender combines your 3-step preferences (mood, viewing occasion, and discovery style) or natural-language AI vibe prompt with verified TMDB metadata, release-year bounds, audience ratings, and regional watch-provider availability to surface 3 distinct, non-duplicate movie picks.",
+      "Film Recommender combines your 3-step preferences (mood, viewing occasion, and discovery style) or natural-language AI vibe prompt with verified film metadata, release-year bounds, audience ratings, and streaming availability to deliver good movie recommendations without endless scrolling.",
   },
   {
-    question: "Can I filter film recommendations by decade and mood?",
+    question: "Can I find Netflix movie recommendations and Prime Video movie recommendations?",
     answer:
-      "Yes. You can select any of 12 moods and refine by release era, runtime, and language in Step 3, or type a specific prompt like '90s thriller' or '80s comedy movies' into the AI Vibe Matcher for strict decade-verified results.",
+      "Yes. Every recommendation card checks live regional streaming availability, showing where to stream on Netflix, Prime Video, Disney+, and other platforms, alongside recent movie recommendations and timeless decade classics filtered by mood.",
   },
   {
-    question: "Do I need an account or subscription to use Film Recommender?",
+    question: "Do I need an account or subscription to get movie suggestions?",
     answer:
-      "No. Film Recommender is 100% free with no signup or account required. Your watchlist, watched history, and skipped titles are stored locally in your browser so repeat sessions stay fresh without tracking.",
+      "No. This free movies recommender requires zero signup. Your watchlist, watched history, and skipped films stay stored locally in your browser so repeat movie suggestions stay fresh and personalized.",
   },
 ] as const;
 
@@ -113,9 +113,10 @@ export default function HomePage() {
           What Movie Should I Watch Tonight?
         </h2>
         <p className="mt-3 text-sm font-medium leading-6 text-[#33363F] sm:text-base sm:leading-relaxed">
-          Skip endless streaming rows. FilmRecommender gives you tailored movie
-          suggestions in seconds based on your mood, who you&apos;re watching
-          with, and whether you want popular hits or hidden gems.
+          Skip endless streaming rows. Whether you want Netflix movie
+          recommendations, Prime Video movie recommendations, or recent movie
+          recommendations, our movies recommender delivers good movie
+          recommendations and personalized movie suggestions in seconds.
         </p>
       </div>
 
@@ -273,8 +274,8 @@ export default function HomePage() {
             Film Recommender FAQ
           </h2>
           <p className="mt-1 text-sm font-medium text-[#4B4F58]">
-            How we curate movie suggestions using verified TMDB film metadata,
-            ratings, and mood analysis.
+            How we curate good movie recommendations and streaming suggestions
+            using verified film metadata, ratings, and mood analysis.
           </p>
 
           <div className="mt-5 grid gap-4 sm:grid-cols-3">

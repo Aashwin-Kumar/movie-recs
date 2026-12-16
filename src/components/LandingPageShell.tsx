@@ -396,19 +396,19 @@ export function LandingPageShell({
       <footer className="mt-14 flex flex-col items-center justify-between gap-3 border-t-2 border-[#111111] pt-6 text-center text-xs font-bold text-[#4B4F58] sm:flex-row sm:text-left">
         <p className="inline-flex items-center gap-2 text-[#111111]">
           <BrandLogoMark size="footer" />
-          <span>© 2026 FilmRecommender.com — Fast, personalised movie suggestions.</span>
+          <span>© 2026 FilmRecommender.com | Fast, personalised movie suggestions.</span>
         </p>
         <p>
-          This product uses the{" "}
+          Film metadata powered by{" "}
           <a
             href="https://www.themoviedb.org/"
             target="_blank"
             rel="noopener noreferrer"
             className="text-[#111111] underline decoration-2 underline-offset-2 hover:text-[#008C96]"
           >
-            TMDB API
-          </a>{" "}
-          but is not endorsed or certified by TMDB.
+            TMDB
+          </a>
+          .
         </p>
       </footer>
     </div>

@@ -34,7 +34,7 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
         style={{ fontSize: "clamp(1.45rem, 6.2vw, 4.75rem)" }}
         className="mt-5 w-full max-w-full break-words font-display uppercase leading-[1.04] tracking-tight text-[#111111] sm:mt-6"
       >
-        <span className="sr-only">Film Recommender — </span>
+        <span className="sr-only">Film Recommender: </span>
         <span className="block">STOP SCROLLING.</span>
         <span className="mt-1 block text-[#008C96] drop-shadow-[2px_2px_0px_rgba(17,17,17,0.14)]">
           START WATCHING.
