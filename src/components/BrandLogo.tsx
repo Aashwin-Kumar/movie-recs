@@ -66,16 +66,16 @@ export function BrandLogoLockup({ onDark = false }: BrandLogoLockupProps) {
     <span className="inline-flex items-center gap-2 sm:gap-2.5">
       <BrandLogoMark onDark={onDark} size="header" />
       <span
-        className={`flex min-w-0 flex-col items-start justify-center select-none ${textColor}`}
+        className={`hidden min-w-0 flex-col items-start justify-center select-none sm:flex ${textColor}`}
       >
-        <span className="inline-flex items-baseline gap-1 font-display text-[18px] uppercase leading-[0.88] tracking-tight sm:text-[22px] md:text-[24px]">
+        <span className="inline-flex items-baseline gap-1 font-display text-[22px] uppercase leading-[0.88] tracking-tight md:text-[24px]">
           <span>FILM</span>
           <span
             aria-hidden="true"
-            className="inline-block h-1.5 w-1.5 rounded-[2px] border border-[#111111] bg-[#D0FF00] sm:h-2 sm:w-2"
+            className="inline-block h-2 w-2 rounded-[2px] border border-[#111111] bg-[#D0FF00]"
           />
         </span>
-        <span className="mt-[3px] block font-sans text-[10px] font-extrabold lowercase leading-none tracking-[0.025em] sm:text-[12px] md:text-[13px]">
+        <span className="mt-[3px] block font-sans text-[12px] font-extrabold lowercase leading-none tracking-[0.025em] md:text-[13px]">
           recommender
         </span>
       </span>

@@ -89,6 +89,13 @@ import { WelcomeScreen } from "./WelcomeScreen";
 import { CinemaLoader } from "./CinemaLoader";
 import { ThemeToggle } from "./ThemeToggle";
 import { BrandLogoLockup, BrandLogoMark } from "./BrandLogo";
+import {
+  canAccessDiscoveryStep,
+  canGenerateRecommendations,
+  getFirstIncompleteStep,
+  resolveSafeDiscoveryStep,
+  type DiscoveryStepNumber,
+} from "@/lib/stepValidation";
 
 type FlowStep = "welcome" | 1 | 2 | 3 | "results";
 
@@ -412,6 +419,35 @@ export function DiscoveryApp({
     []
   );
 
+  const stepCompletion = useMemo(
+    () => ({ hasPickedMood, hasPickedOccasion }),
+    [hasPickedMood, hasPickedOccasion]
+  );
+
+  // Prevent landing on Step 2 or Step 3 without completing prerequisite steps
+  useEffect(() => {
+    if (step === 2 || step === 3) {
+      const safe = resolveSafeDiscoveryStep(step, stepCompletion);
+      if (safe !== step) {
+        setStep(safe);
+      }
+    }
+  }, [step, stepCompletion]);
+
+  const navigateToStep = (targetStep: DiscoveryStepNumber) => {
+    if (!canAccessDiscoveryStep(targetStep, stepCompletion)) {
+      const missing = getFirstIncompleteStep(stepCompletion) ?? 1;
+      showToast(
+        missing === 1
+          ? "Pick a mood in Step 1 first."
+          : "Choose who's watching in Step 2 first."
+      );
+      setStep(missing);
+      return;
+    }
+    setStep(targetStep);
+  };
+
   const handleSelectMood = (mood: MoodId) => {
     // Changing mood resets short-term session drift so prior mood skips never bleed over
     sessionNegFeaturesRef.current = [];
@@ -427,6 +463,16 @@ export function DiscoveryApp({
   };
 
   const handleGetPicks = () => {
+    if (!canGenerateRecommendations(stepCompletion)) {
+      const missing = getFirstIncompleteStep(stepCompletion) ?? 1;
+      showToast(
+        missing === 1
+          ? "Please pick a mood in Step 1 first."
+          : "Please choose who's watching in Step 2 first."
+      );
+      setStep(missing);
+      return;
+    }
     void fetchRecommendations({
       nextPrefs: prefs,
       nextUserState: userState,
@@ -1064,7 +1110,7 @@ export function DiscoveryApp({
   return (
     <>
       {step === "welcome" ? (
-        <div className="flex flex-col border-b-2 border-[#111111]/15 pb-6 sm:pb-10">
+        <div className="flex min-h-dvh flex-col">
           {renderHeader(false)}
           <WelcomeScreen
             onStart={() => {
@@ -1102,10 +1148,16 @@ export function DiscoveryApp({
                     },
                     {
                       num: 3 as const,
-                      label: `3. ${selectedDiscovery.label.split(" ")[0]}`,
+                      label: canAccessDiscoveryStep(3, stepCompletion)
+                        ? `3. ${selectedDiscovery.label.split(" ")[0]}`
+                        : "3. Style",
                     },
                   ].map((item) => {
                     const isCurrent = step === item.num;
+                    const canAccess = canAccessDiscoveryStep(
+                      item.num,
+                      stepCompletion
+                    );
                     const isDone =
                       (item.num === 1 && hasPickedMood) ||
                       (item.num === 2 && hasPickedOccasion);
@@ -1113,10 +1165,19 @@ export function DiscoveryApp({
                       <button
                         key={item.num}
                         type="button"
-                        onClick={() => setStep(item.num)}
+                        disabled={!canAccess}
+                        aria-disabled={!canAccess}
+                        title={
+                          !canAccess
+                            ? "Complete previous steps first"
+                            : undefined
+                        }
+                        onClick={() => navigateToStep(item.num)}
                         className={`shrink-0 whitespace-nowrap rounded-xl border-2 border-[#111111] px-2.5 py-1 text-[11px] font-extrabold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
                           isCurrent
                             ? "bg-[#111111] text-[#D0FF00] shadow-[3px_3px_0px_#00BCC8]"
+                            : !canAccess
+                            ? "cursor-not-allowed bg-white/60 text-[#4B4F58] opacity-45 shadow-none"
                             : isDone
                             ? "bg-[#D0FF00] text-[#111111] shadow-[2px_2px_0px_#111111]"
                             : "bg-white text-[#111111] shadow-[2px_2px_0px_#111111] hover:bg-[#00BCC8]/20"
@@ -1233,16 +1294,18 @@ export function DiscoveryApp({
                             type="button"
                             onClick={() => handleSelectMood(mood.id)}
                             className={`nb-card nb-interactive flex h-full w-full flex-col items-center justify-center rounded-2xl px-2 py-4.5 text-center sm:items-start sm:justify-between sm:p-5 sm:text-left ${
-                              isSelected ? "bg-[#D0FF00]!" : "bg-white"
+                              isSelected ? "nb-selected-card" : "bg-white"
                             }`}
                           >
                             <span
-                              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border-2 border-[#111111] text-[#111111]"
-                              style={{
-                                backgroundColor: isSelected
-                                  ? "#FFFFFF"
-                                  : swatch.iconBg,
-                              }}
+                              className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border-2 border-[#111111] text-[#111111] ${
+                                isSelected ? "nb-selected-icon" : ""
+                              }`}
+                              style={
+                                isSelected
+                                  ? undefined
+                                  : { backgroundColor: swatch.iconBg }
+                              }
                             >
                               <Icon
                                 className="h-5 w-5 stroke-[2.4]"
@@ -1328,14 +1391,18 @@ export function DiscoveryApp({
                             type="button"
                             onClick={() => handleSelectOccasion(occ.id)}
                             className={`nb-card nb-interactive flex w-full items-center gap-3.5 rounded-2xl p-4 text-left sm:gap-4 sm:p-6 ${
-                              isSelected ? "bg-[#D0FF00]!" : "bg-white"
+                              isSelected ? "nb-selected-card" : "bg-white"
                             }`}
                           >
                             <span
-                              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#111111] text-[#111111] sm:h-13 sm:w-13"
-                              style={{
-                                backgroundColor: isSelected ? "#FFFFFF" : swatch,
-                              }}
+                              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#111111] text-[#111111] sm:h-13 sm:w-13 ${
+                                isSelected ? "nb-selected-icon" : ""
+                              }`}
+                              style={
+                                isSelected
+                                  ? undefined
+                                  : { backgroundColor: swatch }
+                              }
                             >
                               <Icon
                                 className="h-5 w-5 stroke-[2.4] sm:h-6 sm:w-6"
@@ -1415,24 +1482,26 @@ export function DiscoveryApp({
                               setPrefs((p) => ({ ...p, discoveryMode: opt.id }))
                             }
                             className={`nb-card nb-interactive flex h-full w-full flex-row items-center gap-3.5 rounded-2xl p-3.5 text-left sm:flex-col sm:items-stretch sm:justify-between sm:gap-0 sm:p-5 ${
-                              isSelected ? "bg-[#D0FF00]!" : "bg-white"
+                              isSelected ? "nb-selected-card" : "bg-white"
                             }`}
                           >
                             <div className="flex shrink-0 items-center justify-between gap-2">
                               <span
-                                className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#111111] text-[#111111] sm:h-11 sm:w-11"
-                                style={{
-                                  backgroundColor: isSelected
-                                    ? "#FFFFFF"
-                                    : swatch,
-                                }}
+                                className={`flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#111111] text-[#111111] sm:h-11 sm:w-11 ${
+                                  isSelected ? "nb-selected-icon" : ""
+                                }`}
+                                style={
+                                  isSelected
+                                    ? undefined
+                                    : { backgroundColor: swatch }
+                                }
                               >
                                 <Icon
                                   className="h-5 w-5 stroke-[2.4]"
                                   aria-hidden="true"
                                 />
                               </span>
-                              <span className="hidden rounded-full border-2 border-[#111111] bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-[#111111] sm:inline-block">
+                              <span className="nb-card-badge hidden rounded-full border-2 border-[#111111] bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-[#111111] sm:inline-block">
                                 {opt.badge}
                               </span>
                             </div>
@@ -1441,7 +1510,7 @@ export function DiscoveryApp({
                                 <span className="block text-base font-extrabold text-[#111111] sm:text-lg">
                                   {opt.label}
                                 </span>
-                                <span className="shrink-0 rounded-full border-2 border-[#111111] bg-white px-2 py-0.5 text-[10px] font-extrabold text-[#111111] sm:hidden">
+                                <span className="nb-card-badge shrink-0 rounded-full border-2 border-[#111111] bg-white px-2 py-0.5 text-[10px] font-extrabold text-[#111111] sm:hidden">
                                   {opt.badge}
                                 </span>
                               </div>
@@ -1624,8 +1693,11 @@ export function DiscoveryApp({
 
                     <button
                       type="button"
+                      disabled={
+                        !canGenerateRecommendations(stepCompletion) || loading
+                      }
                       onClick={handleGetPicks}
-                      className="nb-btn inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#D0FF00] px-7 py-3.5 font-display text-base uppercase text-[#111111] sm:flex-none"
+                      className="nb-btn inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#D0FF00] px-7 py-3.5 font-display text-base uppercase text-[#111111] disabled:cursor-not-allowed disabled:opacity-45 sm:flex-none"
                     >
                       <Sparkles
                         className="h-5 w-5 stroke-[2.5]"

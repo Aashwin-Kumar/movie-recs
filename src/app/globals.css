@@ -291,13 +291,57 @@ html[data-theme="dark"] .border-\[\#111111\]\/20 {
   border-color: rgba(243, 245, 252, 0.16) !important;
 }
 
-/* Preserve dark ink (#111111) on bright neo-brutalist accent surfaces */
+/* Selected option cards (Mood / Occasion / Discovery) */
+.nb-selected-card {
+  background-color: #d0ff00 !important;
+}
+
+.nb-selected-icon {
+  background-color: #ffffff;
+}
+
+html[data-theme="dark"] .nb-selected-card {
+  background-color: #1c2414 !important;
+  border-color: #9ec226 !important;
+  color: #f3f5fc !important;
+  box-shadow: 4px 4px 0px #000000, 0 0 0 1px #9ec226 !important;
+}
+
+html[data-theme="dark"] .nb-selected-card .nb-selected-icon {
+  background-color: #9ec226 !important;
+  border-color: #0b0c12 !important;
+  color: #0b0c12 !important;
+}
+
+html[data-theme="dark"] .nb-selected-card .nb-card-badge {
+  background-color: #11131b !important;
+  border-color: #9ec226 !important;
+  color: #e8f5b8 !important;
+}
+
+/* Preserve dark ink (#0d0e14) on comfortable neo-brutalist accent surfaces in dark mode */
 html[data-theme="dark"] .bg-\[\#D0FF00\],
-html[data-theme="dark"] .bg-\[\#D0FF00\]\!,
-html[data-theme="dark"] .bg-\[\#00BCC8\],
-html[data-theme="dark"] .bg-\[\#FFD400\],
+html[data-theme="dark"] .bg-\[\#D0FF00\]\! {
+  background-color: #9ec226 !important;
+  color: #0d0e14 !important;
+  border-color: #0b0c12 !important;
+}
+
+html[data-theme="dark"] .bg-\[\#00BCC8\] {
+  background-color: #20a7b2 !important;
+  color: #0d0e14 !important;
+  border-color: #0b0c12 !important;
+}
+
+html[data-theme="dark"] .bg-\[\#FFD400\] {
+  background-color: #d9b626 !important;
+  color: #0d0e14 !important;
+  border-color: #0b0c12 !important;
+}
+
 html[data-theme="dark"] .bg-\[\#FF5C8D\] {
-  color: #111111 !important;
+  background-color: #e0527d !important;
+  color: #0d0e14 !important;
   border-color: #0b0c12 !important;
 }
 
@@ -306,7 +350,23 @@ html[data-theme="dark"] .bg-\[\#D0FF00\]\! *,
 html[data-theme="dark"] .bg-\[\#00BCC8\] *,
 html[data-theme="dark"] .bg-\[\#FFD400\] *,
 html[data-theme="dark"] .bg-\[\#FF5C8D\] * {
-  color: #111111 !important;
+  color: #0d0e14 !important;
+}
+
+html[data-theme="dark"] .bg-\[\#D0FF00\]\/45,
+html[data-theme="dark"] .bg-\[\#D0FF00\]\/35 {
+  background-color: rgba(158, 194, 38, 0.16) !important;
+  border-color: #9ec226 !important;
+  color: #e8f5b8 !important;
+}
+
+html[data-theme="dark"] .bg-\[\#D0FF00\]\/45 *,
+html[data-theme="dark"] .bg-\[\#D0FF00\]\/35 * {
+  color: #e8f5b8 !important;
+}
+
+html[data-theme="dark"] .text-\[\#D0FF00\] {
+  color: #b8dc35 !important;
 }
 
 /* Restore light text on dark pills nested inside bright accents (e.g. black CTA button inside lime banner) */
