@@ -150,6 +150,7 @@ export interface RecommendationRequest extends RecommendationPreferences {
   cursor?: RetrievalCursorState | null;
   relatedSeedMovie?: RelatedSeedMovie | null;
   serverAppliedFilters?: ServerAppliedFilters;
+  noveltyBias?: number;
 }
 
 export interface ScoreTrace {
@@ -222,7 +223,9 @@ export type InteractionEventType =
   | "not_interested"
   | "not_interested_undo"
   | "already_watched"
-  | "already_watched_undo";
+  | "already_watched_undo"
+  | "spot_on"
+  | "off_vibe";
 
 export interface InteractionEventRecord {
   eventId: string;
@@ -235,6 +238,7 @@ export interface InteractionEventRecord {
     occasion: OccasionId;
     discoveryMode: DiscoveryMode;
     slotRole?: "anchor" | "contrast" | "discovery";
+    reason?: string;
   };
 }
 
@@ -261,6 +265,8 @@ export interface MovieStateRecord {
   lastMoreLikeThisAt: number | null;
   refreshSkipCount: number;
   lastRefreshSkipAt: number | null;
+  spotOnCount?: number;
+  lastSpotOnAt?: number | null;
 
   inWatchlist: boolean;
   watchlistedAt: number | null;

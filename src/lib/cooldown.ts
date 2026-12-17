@@ -84,6 +84,9 @@ export function evaluateMovieExposure(
       } else if (ev.type === "refresh_skip") {
         effectiveExposures +=
           1.3 * halfLifeDecay(dtHours, cfg.refreshSkipHalfLifeHours);
+      } else if (ev.type === "off_vibe") {
+        effectiveExposures +=
+          1.6 * halfLifeDecay(dtHours, cfg.refreshSkipHalfLifeHours);
       } else if (ev.type === "watchlist_add" && state.inWatchlist) {
         effectiveExposures +=
           1.1 * halfLifeDecay(dtHours, cfg.watchlistSoftHalfLifeHours);

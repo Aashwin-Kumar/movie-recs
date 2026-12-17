@@ -196,6 +196,10 @@ function sanitizeRequest(raw: Partial<RecommendationRequest>): RecommendationReq
               : [],
           }
         : null,
+    noveltyBias:
+      typeof raw.noveltyBias === "number" && Number.isFinite(raw.noveltyBias)
+        ? Math.max(-0.06, Math.min(0.06, raw.noveltyBias))
+        : undefined,
   };
 }
 

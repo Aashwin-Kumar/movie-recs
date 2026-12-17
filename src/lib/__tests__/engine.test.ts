@@ -1,8 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { FALLBACK_MOVIES } from "../../data/fallbackMovies.ts";
-import { rankRecommendations } from "../engine.ts";
-import type { RecommendationRequest } from "../../types/movie.ts";
+import { extractMovieFeatureKeys, rankRecommendations } from "../engine.ts";
+import type { MovieRecord, RecommendationRequest } from "../../types/movie.ts";
 
 function makeRequest(
   overrides: Partial<RecommendationRequest> = {}
@@ -180,5 +180,73 @@ describe("Recommendation Engine", () => {
       makeRequest({ excludeIds: allIds })
     );
     assert.equal(res.recommendations.length, 0);
+  });
+
+  it("extractMovieFeatureKeys emits tier, director, and mood-conditioned genre keys", () => {
+    const movie: MovieRecord = {
+      ...FALLBACK_MOVIES[0],
+      director: "Bong Joon-ho",
+      voteCount: 950,
+      source: "tmdb",
+    };
+    const keys = extractMovieFeatureKeys(movie, "suspenseful");
+    assert.ok(keys.includes("tier:indie"));
+    assert.ok(keys.includes("director:bong joon-ho"));
+    assert.ok(keys.includes(`moodgenre:suspenseful:${movie.genreIds[0]}`));
+  });
+
+  it("applies noveltyBias to high-quality candidates while keeping low-quality/low-mood novelty at zero", () => {
+    const highQualObscure: MovieRecord = {
+      id: 9001,
+      title: "Hidden Gem Pick",
+      releaseYear: 2018,
+      genres: ["Thriller"],
+      genreIds: [53],
+      runtime: 110,
+      language: "en",
+      overview: "High quality obscure thriller.",
+      posterUrl: null,
+      rating: 8.1,
+      voteCount: 300,
+      popularity: 12,
+      trailerUrl: null,
+      moods: ["suspenseful"],
+      occasions: ["alone"],
+      source: "tmdb",
+    };
+    const lowQualObscure: MovieRecord = {
+      ...highQualObscure,
+      id: 9002,
+      title: "Low Quality Obscure",
+      rating: 5.1,
+      voteCount: 300,
+    };
+    const lowMoodObscure: MovieRecord = {
+      ...highQualObscure,
+      id: 9003,
+      title: "Off Mood Obscure",
+      genres: ["Documentary"],
+      genreIds: [99],
+      moods: ["relaxing"],
+    };
+
+    const pool = [highQualObscure, lowQualObscure, lowMoodObscure];
+    const baseline = rankRecommendations(
+      pool,
+      makeRequest({ mood: "suspenseful", occasion: "alone", discoveryMode: "balanced", noveltyBias: 0 })
+    );
+    const boosted = rankRecommendations(
+      pool,
+      makeRequest({ mood: "suspenseful", occasion: "alone", discoveryMode: "balanced", noveltyBias: 0.06 })
+    );
+
+    const baseGem = baseline.recommendations.find((m) => m.id === 9001)!;
+    const boostedGem = boosted.recommendations.find((m) => m.id === 9001)!;
+    assert.ok((boostedGem.scoreTrace?.noveltyBonus ?? 0) > (baseGem.scoreTrace?.noveltyBonus ?? 0));
+
+    const boostedLowQual = boosted.recommendations.find((m) => m.id === 9002)!;
+    const boostedLowMood = boosted.recommendations.find((m) => m.id === 9003)!;
+    assert.equal(boostedLowQual.scoreTrace?.noveltyBonus, 0);
+    assert.equal(boostedLowMood.scoreTrace?.noveltyBonus, 0);
   });
 });

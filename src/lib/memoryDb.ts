@@ -18,7 +18,14 @@ import type {
   TasteFeatureInput,
 } from "../types/movie.ts";
 import { buildCompactMemoryPayload, halfLifeDecay } from "./cooldown.ts";
-import { extractMovieFeatureKeys } from "./engine.ts";
+import type { AiMissReason } from "./aiFeedback.ts";
+import {
+  NOVELTY_PREF_KEY,
+  computeFeedbackFeatureDeltas,
+  computeNoveltyBiasFromWeight,
+  extractMovieFeatureKeys,
+  type SpotOnReason,
+} from "./feedbackSignals.ts";
 import { TASTE_CONFIG } from "./engineConfig.ts";
 import {
   EMPTY_USER_STATE,
@@ -460,7 +467,7 @@ export async function recordInteraction(
     // Update Layer 2 Long-Term Taste Profile with half-life decay on existing weights
     const delta = tasteDeltaForEvent(type);
     if (delta !== 0) {
-      const featureKeys = extractMovieFeatureKeys(movie);
+      const featureKeys = extractMovieFeatureKeys(movie, context.mood);
       for (const key of featureKeys) {
         const prev = (await idbReqToPromise(
           tasteStore.get(key)
@@ -500,6 +507,154 @@ export async function recordInteraction(
     return null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Logs explicit Spot On / Off Vibe feedback + optional reason chip, updating
+ * materialised movie state and applying surgical half-life decayed deltas to `tasteProfile`.
+ */
+export async function recordFeedbackSignal(
+  movie: MovieRecord,
+  params: {
+    rating: "spot_on" | "missed";
+    isInitialRating: boolean;
+    spotOnReason?: SpotOnReason;
+    missReason?: AiMissReason;
+    sessionId: string;
+    mood: MoodId;
+    occasion: OccasionId;
+    discoveryMode: DiscoveryMode;
+    slotRole?: "anchor" | "contrast" | "discovery";
+  }
+): Promise<void> {
+  const db = await openMemoryDb();
+  if (!db) return;
+
+  const now = Date.now();
+  const eventType: InteractionEventType =
+    params.rating === "spot_on" ? "spot_on" : "off_vibe";
+  const reason = params.spotOnReason ?? params.missReason;
+
+  const event: InteractionEventRecord = {
+    eventId: `${now}-${movie.id}-${++eventSeq}`,
+    movieId: movie.id,
+    sessionId: params.sessionId,
+    type: eventType,
+    timestamp: now,
+    context: {
+      mood: params.mood,
+      occasion: params.occasion,
+      discoveryMode: params.discoveryMode,
+      slotRole: params.slotRole,
+      ...(reason ? { reason } : {}),
+    },
+  };
+
+  try {
+    const tx = db.transaction(
+      [STORE_EVENTS, STORE_MOVIE_STATES, STORE_TASTE],
+      "readwrite"
+    );
+    const evStore = tx.objectStore(STORE_EVENTS);
+    const stateStore = tx.objectStore(STORE_MOVIE_STATES);
+    const tasteStore = tx.objectStore(STORE_TASTE);
+
+    evStore.put(event);
+
+    const existing = (await idbReqToPromise(
+      stateStore.get(movie.id)
+    )) as MovieStateRecord | undefined;
+
+    const state: MovieStateRecord = existing
+      ? {
+          ...existing,
+          title: movie.title || existing.title,
+          posterUrl: movie.posterUrl ?? existing.posterUrl,
+          genreIds: movie.genreIds.length > 0 ? movie.genreIds : existing.genreIds,
+          genres: movie.genres.length > 0 ? movie.genres : existing.genres,
+          runtime: movie.runtime ?? existing.runtime,
+          collectionId: movie.collectionId ?? existing.collectionId,
+          updatedAt: now,
+        }
+      : {
+          movieId: movie.id,
+          title: movie.title,
+          releaseYear: movie.releaseYear,
+          posterUrl: movie.posterUrl,
+          genreIds: movie.genreIds,
+          genres: movie.genres,
+          language: movie.language,
+          runtime: movie.runtime,
+          collectionId: movie.collectionId ?? null,
+          displayedCount: 0,
+          meaningfulViewCount: 0,
+          firstDisplayedAt: null,
+          lastDisplayedAt: null,
+          lastMeaningfulViewAt: null,
+          trailerClickCount: 0,
+          lastTrailerClickAt: null,
+          moreLikeThisCount: 0,
+          lastMoreLikeThisAt: null,
+          refreshSkipCount: 0,
+          lastRefreshSkipAt: null,
+          spotOnCount: 0,
+          lastSpotOnAt: null,
+          inWatchlist: false,
+          watchlistedAt: null,
+          isWatched: false,
+          watchedAt: null,
+          isRejected: false,
+          rejectedAt: null,
+          updatedAt: now,
+        };
+
+    if (params.rating === "spot_on" && params.isInitialRating) {
+      state.spotOnCount = (state.spotOnCount ?? 0) + 1;
+      state.lastSpotOnAt = now;
+    } else if (
+      params.rating === "missed" &&
+      params.missReason !== "already_seen"
+    ) {
+      state.lastRefreshSkipAt = now;
+    }
+
+    stateStore.put(state);
+
+    const deltas = computeFeedbackFeatureDeltas({
+      movie,
+      mood: params.mood,
+      rating: params.rating,
+      isInitialRating: params.isInitialRating,
+      spotOnReason: params.spotOnReason,
+      missReason: params.missReason,
+    });
+
+    for (const [key, delta] of deltas.entries()) {
+      if (delta === 0) continue;
+      const prev = (await idbReqToPromise(
+        tasteStore.get(key)
+      )) as TasteAffinityRecord | undefined;
+      const prevWeight = prev
+        ? prev.rawWeight *
+          halfLifeDecay(
+            (now - prev.updatedAt) / 3_600_000,
+            TASTE_CONFIG.halfLifeDays * 24
+          )
+        : 0;
+      const nextRecord: TasteAffinityRecord = {
+        key,
+        rawWeight: Math.max(-8, Math.min(8, prevWeight + delta)),
+        positiveCount: (prev?.positiveCount ?? 0) + (delta > 0 ? 1 : 0),
+        negativeCount: (prev?.negativeCount ?? 0) + (delta < 0 ? 1 : 0),
+        updatedAt: now,
+      };
+      tasteStore.put(nextRecord);
+    }
+
+    await txComplete(tx);
+  } catch {
+    // Non-fatal IndexedDB persistence failure
   }
 }
 
@@ -614,6 +769,7 @@ export interface CompactMemoryBundle {
   hardExcludeIds: number[];
   exposurePenalties: ExposurePenaltyInput[];
   tasteVector: TasteFeatureInput[];
+  noveltyBias: number;
   cursor: RetrievalCursorState | null;
   relatedSeedMovie: RelatedSeedMovie | null;
 }
@@ -621,7 +777,7 @@ export interface CompactMemoryBundle {
 /**
  * Builds the compact (< 5 KB) request memory payload cleanly separating:
  * - Exposure memory (hardExcludeIds + bounded exposurePenalties)
- * - Long-term taste profile (decayed top-30 features)
+ * - Long-term taste profile (decayed top-30 features) + noveltyBias
  * - Per-preference pagination cursor
  * - Optional saved-movie related seed matching current mood
  */
@@ -642,6 +798,7 @@ export async function buildRequestMemoryBundle(
       ),
       exposurePenalties: [],
       tasteVector: [],
+      noveltyBias: 0,
       cursor: null,
       relatedSeedMovie: null,
     };
@@ -675,8 +832,20 @@ export async function buildRequestMemoryBundle(
       now
     );
 
+    // Extract & decay novelty preference bias separately so pref:novelty never enters tasteVector
+    const noveltyRow = tasteRows.find((row) => row.key === NOVELTY_PREF_KEY);
+    const decayedNovelty = noveltyRow
+      ? noveltyRow.rawWeight *
+        halfLifeDecay(
+          (now - noveltyRow.updatedAt) / 3_600_000,
+          TASTE_CONFIG.halfLifeDays * 24
+        )
+      : 0;
+    const noveltyBias = computeNoveltyBiasFromWeight(decayedNovelty);
+
     // Decay long-term taste affinities on read (45-day half-life)
     const tasteVector: TasteFeatureInput[] = tasteRows
+      .filter((row) => row.key !== NOVELTY_PREF_KEY)
       .map((row) => ({
         key: row.key,
         weight:
@@ -693,7 +862,7 @@ export async function buildRequestMemoryBundle(
       .sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight))
       .slice(0, 30);
 
-    // Pick at most ONE saved/liked movie whose genres overlap the current mood as an optional related-movie seed
+    // Pick at most ONE spot-on/saved/liked movie whose genres overlap the current mood as an optional related-movie seed
     const moodOpt = getMoodById(prefs.mood);
     const moodGenres = new Set([
       ...moodOpt.tmdbGenreIds,
@@ -702,14 +871,22 @@ export async function buildRequestMemoryBundle(
     const positiveSeeds = states
       .filter(
         (s) =>
-          (s.inWatchlist || s.moreLikeThisCount > 0) &&
+          ((s.spotOnCount ?? 0) > 0 || s.inWatchlist || s.moreLikeThisCount > 0) &&
           !s.isRejected &&
           s.genreIds.some((gid) => moodGenres.has(gid))
       )
       .sort(
         (a, b) =>
-          (b.watchlistedAt ?? b.lastMoreLikeThisAt ?? 0) -
-          (a.watchlistedAt ?? a.lastMoreLikeThisAt ?? 0)
+          Math.max(
+            b.lastSpotOnAt ?? 0,
+            b.watchlistedAt ?? 0,
+            b.lastMoreLikeThisAt ?? 0
+          ) -
+          Math.max(
+            a.lastSpotOnAt ?? 0,
+            a.watchlistedAt ?? 0,
+            a.lastMoreLikeThisAt ?? 0
+          )
       );
 
     const chosenSeed = positiveSeeds[0];
@@ -730,6 +907,7 @@ export async function buildRequestMemoryBundle(
       hardExcludeIds,
       exposurePenalties,
       tasteVector,
+      noveltyBias,
       cursor: cursorRow
         ? {
             nextPage: cursorRow.nextPage,
@@ -749,6 +927,7 @@ export async function buildRequestMemoryBundle(
       ),
       exposurePenalties: [],
       tasteVector: [],
+      noveltyBias: 0,
       cursor: null,
       relatedSeedMovie: null,
     };

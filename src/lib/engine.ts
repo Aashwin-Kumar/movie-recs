@@ -1,6 +1,7 @@
 import type {
   ContentFormat,
   DiscoveryMode,
+  MoodId,
   MoreLikeAnchor,
   MovieRecord,
   RecommendationRequest,
@@ -9,6 +10,8 @@ import type {
   RuntimePreference,
   ScoreTrace,
 } from "../types/movie.ts";
+import { extractMovieFeatureKeys } from "./feedbackSignals.ts";
+export { extractMovieFeatureKeys } from "./feedbackSignals.ts";
 import {
   COOLDOWN_CONFIG,
   DEFAULT_INTENT_WEIGHTS,
@@ -264,22 +267,6 @@ function scoreSoftFilters(
   return Math.min(1, Math.max(0, score));
 }
 
-export function extractMovieFeatureKeys(movie: MovieRecord): string[] {
-  const keys: string[] = [];
-  for (const gid of movie.genreIds) {
-    keys.push(`genre:${gid}`);
-  }
-  keys.push(`lang:${movie.language}`);
-  const decade = Math.floor(movie.releaseYear / 10) * 10;
-  keys.push(`decade:${decade}s`);
-  if (movie.runtime !== null) {
-    if (movie.runtime <= 95) keys.push("runtime:short");
-    else if (movie.runtime <= 130) keys.push("runtime:standard");
-    else keys.push("runtime:epic");
-  }
-  return keys;
-}
-
 /**
  * Layer 2 (Supportive Long-Term Taste Profile):
  * Evaluates time-decayed taste vector via bounded `0.5 + 0.5 * tanh(sum / scale)`.
@@ -288,10 +275,11 @@ export function extractMovieFeatureKeys(movie: MovieRecord): string[] {
 function scoreLongTermTaste(
   movie: MovieRecord,
   tasteMap: Map<string, number>,
-  legacyInterests: RecommendationRequest["personalInterests"]
+  legacyInterests: RecommendationRequest["personalInterests"],
+  mood?: MoodId
 ): { score: number; hasProfile: boolean; topFeature: string | null } {
   if (tasteMap.size > 0) {
-    const movieKeys = extractMovieFeatureKeys(movie);
+    const movieKeys = extractMovieFeatureKeys(movie, mood);
     let sum = 0;
     let bestKey: string | null = null;
     let bestContrib = 0;
@@ -341,10 +329,11 @@ function scoreLongTermTaste(
 
 function computeSessionDriftPenalty(
   movie: MovieRecord,
-  sessionNegSet: Set<string>
+  sessionNegSet: Set<string>,
+  mood?: MoodId
 ): number {
   if (sessionNegSet.size === 0) return 0;
-  const movieKeys = extractMovieFeatureKeys(movie);
+  const movieKeys = extractMovieFeatureKeys(movie, mood);
   let hits = 0;
   for (const k of movieKeys) {
     if (sessionNegSet.has(k)) hits++;
@@ -574,7 +563,7 @@ export function rankRecommendations(
 
     // Layer 2: Supportive Long-Term Taste (capped <= 0.15 AND gated by mood relevance)
     const tasteEval = ENGINE_FEATURE_FLAGS.ENABLE_TASTE_PROFILING
-      ? scoreLongTermTaste(movie, tasteMap, request.personalInterests)
+      ? scoreLongTermTaste(movie, tasteMap, request.personalInterests, request.mood)
       : { score: 0.5, hasProfile: false, topFeature: null };
 
     const tasteWeightApplied =
@@ -582,7 +571,11 @@ export function rankRecommendations(
         ? TASTE_CONFIG.maxWeight
         : 0;
 
-    const sessionDriftPenalty = computeSessionDriftPenalty(movie, sessionNegSet);
+    const sessionDriftPenalty = computeSessionDriftPenalty(
+      movie,
+      sessionNegSet,
+      request.mood
+    );
 
     const relevanceScore = Math.max(
       0,
@@ -607,8 +600,16 @@ export function rankRecommendations(
         : request.discoveryMode === "balanced"
         ? NOVELTY_CONFIG.balancedBonus
         : NOVELTY_CONFIG.popularBonus;
+    const clampedBias =
+      typeof request.noveltyBias === "number" && Number.isFinite(request.noveltyBias)
+        ? Math.max(-0.06, Math.min(0.06, request.noveltyBias))
+        : 0;
+    const effectiveNoveltyWeight = Math.max(
+      0,
+      Math.min(0.14, rawNoveltyWeight + clampedBias)
+    );
     const noveltyBonus = noveltyGate
-      ? rawNoveltyWeight * computeCatalogueNovelty(movie)
+      ? effectiveNoveltyWeight * computeCatalogueNovelty(movie)
       : 0;
 
     const finalScore = Math.max(

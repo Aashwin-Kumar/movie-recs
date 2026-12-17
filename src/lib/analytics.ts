@@ -48,6 +48,7 @@ export type AnalyticsEventName =
   | "ai_vibe_search"
   | "ai_vibe_gate_blocked"
   | "ai_feedback_submitted"
+  | "recommendation_feedback"
   | "recommendations_generated"
   | "trailer_click"
   | "stream_provider_click"

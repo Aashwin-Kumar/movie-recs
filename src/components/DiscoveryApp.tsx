@@ -27,8 +27,6 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sun,
-  ThumbsDown,
-  ThumbsUp,
   TrendingUp,
   User,
   Users,
@@ -64,14 +62,15 @@ import { MAX_VIBE_CHARS, validateVibeInput } from "@/lib/inputGate";
 import { trackEvent } from "@/lib/analytics";
 import { AI_PIPELINE_ERROR_MESSAGE } from "@/lib/aiPipeline";
 import {
-  AI_MISS_REASON_LABELS,
   buildUserPreferenceHints,
   loadAiFeedback,
-  recordAiFeedback,
+  upsertAiFeedback,
   type AiFeedbackEntry,
   type AiFeedbackRating,
   type AiMissReason,
+  type SpotOnReason,
 } from "@/lib/aiFeedback";
+import { computeSessionNegativeFeaturesForMiss } from "@/lib/feedbackSignals";
 import { getRefreshPacingState } from "@/lib/refreshGuard";
 import {
   EMPTY_USER_STATE,
@@ -92,6 +91,7 @@ import {
   buildRequestMemoryBundle,
   clearMovieListInDb,
   initMemoryStore,
+  recordFeedbackSignal,
   recordInteraction,
   removeMovieFromListInDb,
   saveRetrievalCursor,
@@ -217,13 +217,19 @@ export function DiscoveryApp({
   const [lastAiRequestId, setLastAiRequestId] = useState<string | null>(null);
   const [lastAiFilters, setLastAiFilters] = useState<unknown>(null);
 
-  // AI Feedback loop & Anti-Rabbit-Hole refresh pacing state
+  // Recommendation Feedback loop & Anti-Rabbit-Hole refresh pacing state
   const [feedbackEntries, setFeedbackEntries] = useState<AiFeedbackEntry[]>([]);
-  const [currentSlateFeedback, setCurrentSlateFeedback] = useState<{
-    rating: AiFeedbackRating;
-    missReason?: AiMissReason;
-  } | null>(null);
-  const [showMissReasons, setShowMissReasons] = useState(false);
+  const [slateFeedbackByMovieId, setSlateFeedbackByMovieId] = useState<
+    Record<
+      number,
+      {
+        entryId: string;
+        rating: AiFeedbackRating;
+        spotOnReason?: SpotOnReason;
+        missReason?: AiMissReason;
+      }
+    >
+  >({});
   const [vibeRefreshCount, setVibeRefreshCount] = useState(0);
   const [slateHistory, setSlateHistory] = useState<RecommendedMovie[][]>([]);
   const [activeSlateIndex, setActiveSlateIndex] = useState(0);
@@ -250,6 +256,7 @@ export function DiscoveryApp({
   const slateIdRef = useRef<number>(0);
   const loggedDisplaysRef = useRef<Set<string>>(new Set());
   const displayedInSlateRef = useRef<Map<number, RecommendedMovie>>(new Map());
+  const cardDisplayedAtRef = useRef<Map<number, number>>(new Map());
   const positiveInSlateRef = useRef<Set<number>>(new Set());
   const sessionNegFeaturesRef = useRef<string[]>([]);
 
@@ -329,8 +336,7 @@ export function DiscoveryApp({
         setSlateHistory([]);
         setActiveSlateIndex(0);
       }
-      setCurrentSlateFeedback(null);
-      setShowMissReasons(false);
+      setSlateFeedbackByMovieId({});
       setLastAiRequestId(null);
       setLastAiFilters(null);
       if (incrementSeed) {
@@ -389,6 +395,7 @@ export function DiscoveryApp({
             : undefined,
         exposurePenalties: memoryBundle?.exposurePenalties,
         tasteVector: memoryBundle?.tasteVector,
+        noveltyBias: memoryBundle?.noveltyBias,
         sessionNegativeFeatures: sessionNegFeaturesRef.current.slice(-24),
         cursor: memoryBundle?.cursor,
         relatedSeedMovie: memoryBundle?.relatedSeedMovie,
@@ -412,6 +419,7 @@ export function DiscoveryApp({
         const data = (await res.json()) as RecommendationResponse;
         slateIdRef.current += 1;
         displayedInSlateRef.current.clear();
+        cardDisplayedAtRef.current.clear();
         positiveInSlateRef.current.clear();
 
         setResults(data.recommendations);
@@ -462,6 +470,7 @@ export function DiscoveryApp({
         const offline = rankRecommendations(FALLBACK_MOVIES, payload);
         slateIdRef.current += 1;
         displayedInSlateRef.current.clear();
+        cardDisplayedAtRef.current.clear();
         positiveInSlateRef.current.clear();
 
         setResults(offline.recommendations);
@@ -598,6 +607,9 @@ export function DiscoveryApp({
   const handleCardDisplayed = useCallback(
     (movie: RecommendedMovie) => {
       displayedInSlateRef.current.set(movie.id, movie);
+      if (!cardDisplayedAtRef.current.has(movie.id)) {
+        cardDisplayedAtRef.current.set(movie.id, Date.now());
+      }
       const dedupKey = `${slateIdRef.current}:${movie.id}:displayed`;
       if (loggedDisplaysRef.current.has(dedupKey)) return;
       loggedDisplaysRef.current.add(dedupKey);
@@ -738,6 +750,7 @@ export function DiscoveryApp({
             : undefined,
         exposurePenalties: memoryBundle?.exposurePenalties,
         tasteVector: memoryBundle?.tasteVector,
+        noveltyBias: memoryBundle?.noveltyBias,
         sessionNegativeFeatures: isSimilarTab
           ? []
           : sessionNegFeaturesRef.current.slice(-24),
@@ -862,6 +875,7 @@ export function DiscoveryApp({
         const data = (await res.json()) as RecommendationResponse;
         setSimilarMovies(data.recommendations);
         setSimilarIndex(0);
+        cardDisplayedAtRef.current.clear();
         similarShownIdsRef.current = Array.from(
           new Set([
             ...similarShownIdsRef.current,
@@ -957,31 +971,121 @@ export function DiscoveryApp({
     });
   };
 
-  const handleSubmitAiFeedback = (
+  const handleCardFeedback = (
+    movie: RecommendedMovie,
     rating: AiFeedbackRating,
-    missReason?: AiMissReason
+    detail?: { spotOnReason?: SpotOnReason; missReason?: AiMissReason }
   ) => {
-    if (!activeAiPrompt || activeMovies.length === 0) return;
+    const existing = slateFeedbackByMovieId[movie.id];
+    const isInitialRating = !existing || existing.rating !== rating;
+    const spotOnReason =
+      rating === "spot_on"
+        ? (detail?.spotOnReason ??
+          (existing?.rating === "spot_on" ? existing.spotOnReason : undefined))
+        : undefined;
+    const missReason =
+      rating === "missed"
+        ? (detail?.missReason ??
+          (existing?.rating === "missed" ? existing.missReason : undefined))
+        : undefined;
 
+    const mode: "3step" | "ai_vibe" | "similar" = isSimilarView
+      ? "similar"
+      : activeAiPrompt
+      ? "ai_vibe"
+      : "3step";
+
+    const displayedAt = cardDisplayedAtRef.current.get(movie.id);
+    const timeToFeedbackMs =
+      typeof displayedAt === "number"
+        ? Math.max(0, Date.now() - displayedAt)
+        : undefined;
+
+    const slateMovies = activeMovies.length > 0 ? activeMovies : [movie];
     const payload = {
-      prompt: activeAiPrompt,
+      prompt: activeAiPrompt ?? "",
       rating,
+      spotOnReason,
       missReason,
-      movieIds: activeMovies.map((m) => m.id),
-      movieTitles: activeMovies.map((m) => m.title),
-      genres: Array.from(new Set(activeMovies.flatMap((m) => m.genres))).slice(0, 6),
+      mode,
+      mood: prefs.mood,
+      occasion: prefs.occasion,
+      discoveryMode: prefs.discoveryMode,
+      primaryMovieId: movie.id,
+      timeToFeedbackMs,
+      movieIds: slateMovies.map((m) => m.id),
+      movieTitles: slateMovies.map((m) => m.title),
+      genres: Array.from(new Set(slateMovies.flatMap((m) => m.genres))).slice(
+        0,
+        6
+      ),
     };
 
-    const updated = recordAiFeedback(payload);
-    setFeedbackEntries(updated);
-    setCurrentSlateFeedback({ rating, missReason });
-    setShowMissReasons(false);
+    const { entries, entry } = upsertAiFeedback(payload, existing?.entryId);
+    setFeedbackEntries(entries);
+    setSlateFeedbackByMovieId((prev) => ({
+      ...prev,
+      [movie.id]: {
+        entryId: entry.id,
+        rating,
+        spotOnReason,
+        missReason,
+      },
+    }));
 
-    trackEvent("ai_feedback_submitted", {
+    if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
+      void recordFeedbackSignal(movie, {
+        rating,
+        isInitialRating,
+        spotOnReason,
+        missReason,
+        sessionId: sessionIdRef.current,
+        mood: prefs.mood,
+        occasion: prefs.occasion,
+        discoveryMode: prefs.discoveryMode,
+        slotRole: movie.slotRole,
+      });
+    }
+
+    if (rating === "spot_on") {
+      positiveInSlateRef.current.add(movie.id);
+      if (isInitialRating) {
+        const updated = recordPositiveInterest(userState, movie, prefs.mood);
+        setUserState(updated);
+      }
+    } else if (missReason && missReason !== "already_seen") {
+      const negFeatures = computeSessionNegativeFeaturesForMiss(
+        movie,
+        missReason,
+        prefs.mood
+      );
+      if (negFeatures.length > 0) {
+        sessionNegFeaturesRef.current = Array.from(
+          new Set([...sessionNegFeaturesRef.current, ...negFeatures])
+        ).slice(-18);
+      }
+    }
+
+    trackEvent("recommendation_feedback", {
+      mode,
       rating,
+      spot_on_reason: spotOnReason ?? "none",
       miss_reason: missReason ?? "none",
-      result_count: activeMovies.length,
+      movie_id: movie.id,
+      slot_role: movie.slotRole ?? "primary",
+      mood: prefs.mood,
+      discovery_mode: prefs.discoveryMode,
+      is_follow_up: !isInitialRating,
     });
+
+    if (activeAiPrompt !== null) {
+      trackEvent("ai_feedback_submitted", {
+        rating,
+        spot_on_reason: spotOnReason ?? "none",
+        miss_reason: missReason ?? "none",
+        result_count: slateMovies.length,
+      });
+    }
 
     // Fire-and-forget structured telemetry to /api/ai-feedback
     void fetch("/api/ai-feedback", {
@@ -989,14 +1093,44 @@ export function DiscoveryApp({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...payload,
-        filters: lastAiFilters,
-        requestId: lastAiRequestId,
+        slotRole: movie.slotRole ?? "primary",
+        scoreTrace: movie.scoreTrace ?? null,
+        filters: activeAiPrompt ? lastAiFilters : null,
+        requestId: activeAiPrompt ? lastAiRequestId : null,
       }),
     }).catch(() => {
       // Non-blocking telemetry
     });
 
-    showToast("Feedback saved. Luma will tune future picks to your taste.");
+    if (rating === "missed" && missReason === "already_seen") {
+      handleWatched(movie);
+      return;
+    }
+
+    if (detail?.spotOnReason) {
+      showToast("Taste note saved. Future picks will adapt.");
+    } else if (detail?.missReason) {
+      showToast("Got it. Feedback logged to tune future picks.");
+    } else if (rating === "spot_on" && isInitialRating) {
+      showToast("Spot on! Tell us what nailed it or keep browsing.");
+    }
+  };
+
+  const handleSwapOnMiss = (movie: RecommendedMovie) => {
+    if (activeAiPrompt !== null && !isSimilarView) {
+      const pacing = getRefreshPacingState(vibeRefreshCount);
+      if (!pacing.canRefresh) {
+        showToast(
+          "Refresh limit reached for this vibe. Tweak your prompt or compare explored sets."
+        );
+        return;
+      }
+      setVibeRefreshCount((c) => c + 1);
+      void handleAiVibeSubmit(activeAiPrompt, { isRefresh: true });
+      return;
+    }
+    showToast(`Swapping "${movie.title}" using your feedback.`);
+    void replaceSingleCard(movie, userState, activeResultTab);
   };
 
   const handlePickOneForMe = () => {
@@ -1196,8 +1330,7 @@ export function DiscoveryApp({
       setSlateHistory([]);
       setActiveSlateIndex(0);
     }
-    setCurrentSlateFeedback(null);
-    setShowMissReasons(false);
+    setSlateFeedbackByMovieId({});
     setActiveAiPrompt(gate.normalized);
 
     const browserRegion =
@@ -1234,7 +1367,13 @@ export function DiscoveryApp({
       typeof performance !== "undefined" ? performance.now() : Date.now();
 
     try {
-      const preferenceHints = buildUserPreferenceHints(feedbackEntries);
+      const memoryBundle = ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2
+        ? await buildRequestMemoryBundle(prefs, userState)
+        : null;
+      const preferenceHints = buildUserPreferenceHints(feedbackEntries, {
+        noveltyBias: memoryBundle?.noveltyBias,
+        tasteVector: memoryBundle?.tasteVector,
+      });
 
       const res = await fetch("/api/ai-vibe", {
         method: "POST",
@@ -1276,6 +1415,7 @@ export function DiscoveryApp({
         return;
       }
 
+      cardDisplayedAtRef.current.clear();
       setResults(data.recommendations);
       trackEvent("ai_vibe_search", {
         status: "success",
@@ -1345,8 +1485,7 @@ export function DiscoveryApp({
     setActiveAiPrompt(null);
     setLastAiRequestId(null);
     setLastAiFilters(null);
-    setCurrentSlateFeedback(null);
-    setShowMissReasons(false);
+    setSlateFeedbackByMovieId({});
     setVibeRefreshCount(0);
     setSlateHistory([]);
     setActiveSlateIndex(0);
@@ -2299,8 +2438,7 @@ export function DiscoveryApp({
                                 onClick={() => {
                                   setActiveSlateIndex(idx);
                                   setResults(slate);
-                                  setCurrentSlateFeedback(null);
-                                  setShowMissReasons(false);
+                                  setSlateFeedbackByMovieId({});
                                 }}
                                 className={`rounded-lg border-2 border-[#111111] px-2.5 py-1 text-xs font-extrabold transition ${
                                   activeSlateIndex === idx
@@ -2466,6 +2604,11 @@ export function DiscoveryApp({
                           onCardMeaningfulView={handleCardMeaningfulView}
                           onTrailerClick={handleTrailerClick}
                           onStreamProviderClick={handleStreamProviderClick}
+                          feedbackState={
+                            slateFeedbackByMovieId[activeMovies[0].id] ?? null
+                          }
+                          onFeedback={handleCardFeedback}
+                          onSwapOnMiss={handleSwapOnMiss}
                         />
                       </div>
                     </div>
@@ -2489,6 +2632,11 @@ export function DiscoveryApp({
                           onCardMeaningfulView={handleCardMeaningfulView}
                           onTrailerClick={handleTrailerClick}
                           onStreamProviderClick={handleStreamProviderClick}
+                          feedbackState={
+                            slateFeedbackByMovieId[activeMovies[0].id] ?? null
+                          }
+                          onFeedback={handleCardFeedback}
+                          onSwapOnMiss={handleSwapOnMiss}
                         />
                       </div>
 
@@ -2517,81 +2665,6 @@ export function DiscoveryApp({
                               />
                             </div>
                           ))}
-                        </div>
-                      )}
-
-                      {/* AI Recommendation Quality Feedback Loop */}
-                      {activeAiPrompt !== null && (
-                        <div className="nb-card rounded-2xl p-4 sm:p-5">
-                          {currentSlateFeedback ? (
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#111111] sm:text-sm">
-                              <span className="inline-flex items-center gap-2">
-                                <Sparkles className="h-4 w-4 shrink-0 text-[#008C96]" aria-hidden="true" />
-                                <span>
-                                  {currentSlateFeedback.rating === "spot_on"
-                                    ? "Glad those hit the mark! Luma saved your taste signal for future recommendations."
-                                    : "Got it. Luma logged your feedback and will refine future recommendations."}
-                                </span>
-                              </span>
-                            </div>
-                          ) : (
-                            <div className="space-y-3">
-                              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                                <div>
-                                  <p className="font-display text-sm uppercase tracking-tight text-[#111111] sm:text-base">
-                                    Did these AI picks hit the mark?
-                                  </p>
-                                  <p className="text-xs font-medium text-[#4B4F58]">
-                                    Your rating helps our AI learn what works for your movie nights.
-                                  </p>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleSubmitAiFeedback("spot_on")}
-                                    className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-[#D0FF00] px-3.5 py-2 text-xs font-extrabold text-[#111111]"
-                                  >
-                                    <ThumbsUp className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
-                                    Spot on
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setShowMissReasons((prev) => !prev)}
-                                    className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-extrabold text-[#111111] hover:bg-[#FF5C8D] hover:text-white"
-                                  >
-                                    <ThumbsDown className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
-                                    Missed the mark
-                                  </button>
-                                </div>
-                              </div>
-
-                              {showMissReasons && (
-                                <div className="border-t-2 border-dashed border-[#111111]/15 pt-3">
-                                  <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-[#4B4F58]">
-                                    What felt off? Tap one so we improve:
-                                  </p>
-                                  <div className="flex flex-wrap gap-2">
-                                    {(
-                                      Object.entries(AI_MISS_REASON_LABELS) as Array<
-                                        [AiMissReason, string]
-                                      >
-                                    ).map(([reasonKey, label]) => (
-                                      <button
-                                        key={reasonKey}
-                                        type="button"
-                                        onClick={() =>
-                                          handleSubmitAiFeedback("missed", reasonKey)
-                                        }
-                                        className="rounded-xl border-2 border-[#111111] bg-[#FAFBF7] px-3 py-1.5 text-xs font-bold text-[#111111] transition hover:bg-[#00BCC8]"
-                                      >
-                                        {label}
-                                      </button>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          )}
                         </div>
                       )}
                     </>

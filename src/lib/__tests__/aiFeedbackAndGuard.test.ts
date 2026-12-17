@@ -52,6 +52,37 @@ test("AI Feedback Loop: buildUserPreferenceHints synthesizes actionable taste si
   assert.ok(hints.some((h) => h.includes("The Chaser")));
 });
 
+test("AI Feedback Loop: buildUserPreferenceHints reflects spotOnReason and cross-pollinates tasteVector/noveltyBias", () => {
+  const entries: AiFeedbackEntry[] = [
+    makeEntry({
+      rating: "spot_on",
+      spotOnReason: "fresh_discovery",
+      movieTitles: ["Memories of Murder"],
+      genres: ["Crime", "Drama"],
+    }),
+    makeEntry({
+      rating: "spot_on",
+      spotOnReason: "watching_tonight",
+      movieTitles: ["Cure"],
+      genres: ["Mystery", "Thriller"],
+    }),
+  ];
+
+  const hints = buildUserPreferenceHints(entries);
+  assert.ok(hints.some((h) => h.includes("lesser-known hidden gems")));
+  assert.ok(hints.some((h) => h.includes("Cure")));
+
+  const tasteOnlyHints = buildUserPreferenceHints([], {
+    noveltyBias: 0.04,
+    tasteVector: [
+      { key: "genre:53", weight: 1.4 },
+      { key: "decade:1990s", weight: 1.1 },
+    ],
+  });
+  assert.ok(tasteOnlyHints.some((h) => h.includes("lesser-known hidden gems")));
+  assert.ok(tasteOnlyHints.some((h) => h.includes("Thriller") && h.includes("1990s")));
+});
+
 test("Anti-Rabbit-Hole Refresh Guard: enforces pacing stages, blocks infinite refreshes, and uses clean copy without em dashes", () => {
   assert.equal(MAX_REFRESHES_PER_VIBE, 3);
 

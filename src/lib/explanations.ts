@@ -268,11 +268,25 @@ function extractStoryHook(movie: MovieRecord): {
 
 function formatTasteFeature(featureKey: string | null): string | null {
   if (!featureKey) return null;
-  const [ns, val] = featureKey.split(":");
+  const parts = featureKey.split(":");
+  const ns = parts[0];
+  const val = parts[1];
   if (!val) return null;
   if (ns === "genre") {
     const name = GENRE_MAP[Number(val)];
     return name ? `${name.toLowerCase()} storytelling` : null;
+  }
+  if (ns === "moodgenre") {
+    const name = GENRE_MAP[Number(parts[2])];
+    return name ? `${name.toLowerCase()} storytelling` : null;
+  }
+  if (ns === "tier") {
+    if (val === "indie") return "under-the-radar gems";
+    if (val === "mainstream") return "widely acclaimed crowd-pleasers";
+    return null;
+  }
+  if (ns === "director") {
+    return null;
   }
   if (ns === "lang") {
     const lang = LANGUAGE_LABEL_MAP[val];
