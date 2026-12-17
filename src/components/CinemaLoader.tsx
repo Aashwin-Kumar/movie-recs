@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import { Sparkles } from "lucide-react";
 
 const STATUS_LINES = [
-  "Scanning movies for your vibe...",
-  "Skipping picks you've already seen...",
-  "Checking trailers & streaming spots...",
-  "Locking in your best matches...",
+  "Skipping movies you've already watched...",
+  "Filtering out filler below your quality bar...",
+  "Checking where each pick streams tonight...",
+  "Locking in tonight's best match...",
 ] as const;
 
 interface CinemaLoaderProps {

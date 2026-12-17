@@ -45,6 +45,8 @@ declare global {
 }
 
 export type AnalyticsEventName =
+  | "watch_tonight_locked"
+  | "seen_loved_calibration"
   | "ai_vibe_search"
   | "ai_vibe_gate_blocked"
   | "ai_feedback_submitted"

@@ -21,6 +21,11 @@ interface EditorialPick {
   whyWatch: string;
 }
 
+interface LandingPageFaq {
+  question: string;
+  answer: string;
+}
+
 interface LandingPageShellProps {
   currentPath: string;
   eyebrow: string;
@@ -34,6 +39,9 @@ interface LandingPageShellProps {
   }>;
   ctaHeading: string;
   ctaDescription: string;
+  faqs?: LandingPageFaq[];
+  quickVibePrompt?: string;
+  quickVibeLabel?: string;
 }
 
 function formatRuntime(minutes: number | null): string | null {
@@ -52,6 +60,9 @@ export function LandingPageShell({
   sections,
   ctaHeading,
   ctaDescription,
+  faqs = [],
+  quickVibePrompt,
+  quickVibeLabel,
 }: LandingPageShellProps) {
   const allVisibleMovies = Array.from(
     new Map(
@@ -94,7 +105,46 @@ export function LandingPageShell({
 
   const relatedGuides = CURATED_GUIDE_LINKS.filter(
     (g) => g.href !== currentPath
-  );
+  ).slice(0, 6);
+
+  const breadcrumbSchema = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      {
+        "@type": "ListItem",
+        position: 1,
+        name: "FilmRecommender",
+        item: buildCanonicalUrl("/"),
+      },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: h1,
+        item: buildCanonicalUrl(currentPath),
+      },
+    ],
+  };
+
+  const faqSchema =
+    faqs.length > 0
+      ? {
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          mainEntity: faqs.map((faq) => ({
+            "@type": "Question",
+            name: faq.question,
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: faq.answer,
+            },
+          })),
+        }
+      : null;
+
+  const ctaHref = quickVibePrompt
+    ? `/?vibe=${encodeURIComponent(quickVibePrompt)}`
+    : "/";
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-4 pb-14 pt-5 sm:px-6 lg:px-8">
@@ -102,6 +152,16 @@ export function LandingPageShell({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }}
       />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
+      />
+      {faqSchema && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+        />
+      )}
 
       {/* Header */}
       <header className="flex items-center justify-between gap-2 sm:gap-3">
@@ -165,6 +225,18 @@ export function LandingPageShell({
             <p className="mt-3 rounded-2xl border-2 border-[#111111] bg-white/95 px-3.5 py-2.5 text-xs font-medium leading-relaxed text-[#111111] shadow-[3px_3px_0px_#111111] sm:mt-4 sm:px-4 sm:py-3 sm:text-[15px]">
               {intro}
             </p>
+            {quickVibePrompt && (
+              <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                <Link
+                  href={ctaHref}
+                  className="nb-btn inline-flex items-center gap-2 rounded-2xl bg-[#D0FF00] px-5 py-2.5 text-xs font-extrabold uppercase tracking-wide text-[#111111] sm:text-sm"
+                >
+                  <Sparkles className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
+                  {quickVibeLabel ?? "Match This Vibe in 15 Seconds"}
+                  <ArrowRight className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
+                </Link>
+              </div>
+            )}
           </div>
         </div>
 
@@ -321,10 +393,34 @@ export function LandingPageShell({
           ))}
         </div>
 
+        {/* Quick Answers / FAQ */}
+        {faqs.length > 0 && (
+          <section aria-labelledby="faq-heading" className="mt-12">
+            <h2
+              id="faq-heading"
+              className="font-display text-xl uppercase text-[#111111] sm:text-2xl"
+            >
+              Quick Answers
+            </h2>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {faqs.map((faq) => (
+                <div key={faq.question} className="nb-card rounded-2xl p-4">
+                  <h3 className="text-sm font-extrabold leading-snug text-[#111111]">
+                    {faq.question}
+                  </h3>
+                  <p className="mt-2 text-xs font-medium leading-relaxed text-[#4B4F58]">
+                    {faq.answer}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* Interactive Recommender CTA */}
         <section
           aria-labelledby="cta-heading"
-          className="nb-card-lg mt-14 rounded-3xl bg-[#D0FF00]! p-6 sm:p-8"
+          className="nb-card-lg mt-12 rounded-3xl bg-[#D0FF00]! p-6 sm:p-8"
         >
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="max-w-xl">
@@ -339,11 +435,11 @@ export function LandingPageShell({
               </p>
             </div>
             <Link
-              href="/"
+              href={ctaHref}
               className="nb-btn inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#111111] px-6 py-3.5 font-display text-sm uppercase text-[#D0FF00]"
             >
               <Sparkles className="h-4 w-4" aria-hidden="true" />
-              Suggest Me a Movie
+              {quickVibeLabel ?? "Suggest Me a Movie"}
             </Link>
           </div>
         </section>
@@ -359,7 +455,7 @@ export function LandingPageShell({
           >
             Explore more movie recommendations
           </h2>
-          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {relatedGuides.map((guide, i) => (
               <div key={guide.href} className="relative pt-3">
                 <div

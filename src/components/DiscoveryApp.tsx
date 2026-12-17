@@ -28,6 +28,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sun,
+  Swords,
   TrendingUp,
   User,
   Users,
@@ -88,7 +89,11 @@ import {
 import { FALLBACK_MOVIES } from "@/data/fallbackMovies";
 import { extractMovieFeatureKeys, rankRecommendations } from "@/lib/engine";
 import { ENGINE_FEATURE_FLAGS } from "@/lib/engineConfig";
-import { focusWithoutScroll, scrollToElement } from "@/lib/scrollFocus";
+import {
+  afterLayoutPaint,
+  focusWithoutScroll,
+  scrollToElement,
+} from "@/lib/scrollFocus";
 import {
   buildRequestMemoryBundle,
   clearMovieListInDb,
@@ -102,7 +107,13 @@ import {
 } from "@/lib/memoryDb";
 import { MovieResultCard } from "./MovieResultCard";
 import { HistoryDrawer } from "./HistoryDrawer";
+import { ThisOrThatModal } from "./ThisOrThatModal";
+import { TrailerModal } from "./TrailerModal";
 import { WelcomeScreen } from "./WelcomeScreen";
+import {
+  formatCreditsRollTime,
+  type LiveMovieSocialStats,
+} from "@/lib/socialProof";
 import { CinemaLoader } from "./CinemaLoader";
 import { ThemeToggle } from "./ThemeToggle";
 import { BrandLogoLockup, BrandLogoMark } from "./BrandLogo";
@@ -241,11 +252,24 @@ export function DiscoveryApp({
   const resultsHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const stepSectionRef = useRef<HTMLElement | null>(null);
   const stepHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const filtersPanelRef = useRef<HTMLDivElement | null>(null);
+  const pendingResultsScrollRef = useRef(false);
   const pendingResultsFocusRef = useRef(false);
   const pendingStepFocusRef = useRef<"step" | "edit_vibe" | "reset" | null>(null);
   const [pulsingMovieId, setPulsingMovieId] = useState<number | null>(null);
   const [swappedMovieId, setSwappedMovieId] = useState<number | null>(null);
   const [listsBumpTick, setListsBumpTick] = useState(0);
+  const [lockedInMovieId, setLockedInMovieId] = useState<number | null>(null);
+  const [trailerModalData, setTrailerModalData] = useState<{
+    movie: RecommendedMovie;
+    videoId: string;
+  } | null>(null);
+  const [thisOrThatOpen, setThisOrThatOpen] = useState(false);
+  const [seenCalibrationMovie, setSeenCalibrationMovie] =
+    useState<RecommendedMovie | null>(null);
+  const [liveSocialStatsById, setLiveSocialStatsById] = useState<
+    Record<number, LiveMovieSocialStats>
+  >({});
 
   // Non-destructive "More Like This" tab state (renders in the exact same 3-card location)
   const [activeResultTab, setActiveResultTab] = useState<"main" | "similar">(
@@ -296,6 +320,17 @@ export function DiscoveryApp({
       }));
     }
 
+    if (typeof window !== "undefined") {
+      const vibeParam = new URLSearchParams(window.location.search)
+        .get("vibe")
+        ?.trim()
+        .slice(0, MAX_VIBE_CHARS);
+      if (vibeParam) {
+        setAiVibePrompt(vibeParam);
+        setStep(1);
+      }
+    }
+
     if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
       void initMemoryStore().then((synced) => {
         setUserState(synced);
@@ -307,11 +342,38 @@ export function DiscoveryApp({
     }
   }, []);
 
-  const showToast = useCallback((message: string) => {
-    setToast(message);
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToast(null), 2600);
-  }, []);
+  const showToast = useCallback(
+    (
+      message: string,
+      opts?: { durationMs?: number; seenCalibrationFor?: RecommendedMovie | null }
+    ) => {
+      setToast(message);
+      setSeenCalibrationMovie(opts?.seenCalibrationFor ?? null);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => {
+        setToast(null);
+        setSeenCalibrationMovie(null);
+      }, opts?.durationMs ?? 2600);
+    },
+    []
+  );
+
+  const sendSocialProofSignal = useCallback(
+    (tmdbId: number, action: "locked_in" | "saved" | "spot_on" | "missed") => {
+      void fetch("/api/social-proof", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tmdbId,
+          action,
+          sessionId: sessionIdRef.current,
+        }),
+      }).catch(() => {
+        // Non-blocking community counter telemetry
+      });
+    },
+    []
+  );
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -366,10 +428,9 @@ export function DiscoveryApp({
       setActiveResultTab("main");
       setActiveAiPrompt(null);
       setAiVibeApiError(null);
+      setLockedInMovieId(null);
+      pendingResultsScrollRef.current = true;
       pendingResultsFocusRef.current = true;
-      if (typeof window !== "undefined") {
-        requestAnimationFrame(() => scrollToElement(resultsSectionRef.current, "start"));
-      }
 
       const excludeIds = Array.from(
         new Set([
@@ -853,10 +914,8 @@ export function DiscoveryApp({
       setSimilarAnchor(anchor);
       setActiveResultTab("similar");
       setSimilarLoading(true);
+      pendingResultsScrollRef.current = true;
       pendingResultsFocusRef.current = true;
-      if (typeof window !== "undefined") {
-        requestAnimationFrame(() => scrollToElement(resultsSectionRef.current, "start"));
-      }
 
       if (resetShown) {
         similarShownIdsRef.current = [];
@@ -1127,6 +1186,10 @@ export function DiscoveryApp({
       // Non-blocking telemetry
     });
 
+    if (isInitialRating) {
+      sendSocialProofSignal(movie.id, rating === "spot_on" ? "spot_on" : "missed");
+    }
+
     if (rating === "missed" && missReason === "already_seen") {
       handleWatched(movie);
       return;
@@ -1177,8 +1240,19 @@ export function DiscoveryApp({
       setActiveSlateIndex(setIdx);
       setResults(slateHistory[setIdx]);
     }
+    afterLayoutPaint(() =>
+      scrollToElement(resultsSectionRef.current, { align: "top", offsetPx: 20 })
+    );
     showToast(`Luma picked "${pick.title}" (${pick.releaseYear}) for tonight!`);
   };
+
+  const handlePreviewTrailer = useCallback(
+    (movie: RecommendedMovie, videoId: string) => {
+      handleTrailerClick(movie);
+      setTrailerModalData({ movie, videoId });
+    },
+    [handleTrailerClick]
+  );
 
   const handleWatched = (movie: RecommendedMovie) => {
     positiveInSlateRef.current.add(movie.id);
@@ -1197,8 +1271,33 @@ export function DiscoveryApp({
         slotRole: movie.slotRole,
       });
     }
-    showToast(`Marked "${movie.title}" as watched. Swapping this pick.`);
+    showToast(`Swapped "${movie.title}" as seen. Did you enjoy it?`, {
+      durationMs: 4600,
+      seenCalibrationFor: movie,
+    });
     void replaceSingleCard(movie, updated, activeResultTab);
+  };
+
+  const handleSeenLovedCalibration = (movie: RecommendedMovie) => {
+    const updated = recordPositiveInterest(userState, movie, prefs.mood);
+    setUserState(updated);
+    if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
+      void recordFeedbackSignal(movie, {
+        rating: "spot_on",
+        isInitialRating: true,
+        spotOnReason: "love_genre_era",
+        sessionId: sessionIdRef.current,
+        mood: prefs.mood,
+        occasion: prefs.occasion,
+        discoveryMode: prefs.discoveryMode,
+        slotRole: movie.slotRole,
+      });
+    }
+    trackEvent("seen_loved_calibration", {
+      movie_id: movie.id,
+      movie_title: movie.title,
+    });
+    showToast("Great taste. Future picks will match that energy.");
   };
 
   const handleNotInterested = (movie: RecommendedMovie) => {
@@ -1265,6 +1364,7 @@ export function DiscoveryApp({
     if (!wasSaved) {
       positiveInSlateRef.current.add(movie.id);
       setListsBumpTick((t) => t + 1);
+      sendSocialProofSignal(movie.id, "saved");
     }
     const updated = toggleWatchlistMovie(userState, movie, prefs.mood);
     setUserState(updated);
@@ -1390,10 +1490,9 @@ export function DiscoveryApp({
     setActiveResultTab("main");
     setRelaxationNotice(null);
     setApiNotice(null);
+    setLockedInMovieId(null);
+    pendingResultsScrollRef.current = true;
     pendingResultsFocusRef.current = true;
-    if (typeof window !== "undefined") {
-      requestAnimationFrame(() => scrollToElement(resultsSectionRef.current, "start"));
-    }
 
     const startedAt =
       typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -1527,6 +1626,10 @@ export function DiscoveryApp({
     setSimilarIndex(0);
     setActiveResultTab("main");
     setResults([]);
+    setLockedInMovieId(null);
+    setTrailerModalData(null);
+    setThisOrThatOpen(false);
+    setSeenCalibrationMovie(null);
     setRelaxationNotice(null);
     setApiNotice(null);
     shownIdsRef.current = [];
@@ -1572,18 +1675,102 @@ export function DiscoveryApp({
       ? [activeSpotlightSimilar]
       : []
     : results;
+
+  const handleLockInTonight = (movie: RecommendedMovie) => {
+    const unlocking = lockedInMovieId === movie.id;
+    if (unlocking) {
+      setLockedInMovieId(null);
+      showToast("Pick unlocked. Take your time or swap it out.");
+      return;
+    }
+
+    setLockedInMovieId(movie.id);
+    positiveInSlateRef.current.add(movie.id);
+    const updated = recordPositiveInterest(userState, movie, prefs.mood);
+    setUserState(updated);
+
+    if (slateFeedbackByMovieId[movie.id]?.rating !== "spot_on") {
+      handleCardFeedback(movie, "spot_on", {
+        spotOnReason: "watching_tonight",
+      });
+    }
+    sendSocialProofSignal(movie.id, "locked_in");
+
+    trackEvent("watch_tonight_locked", {
+      movie_id: movie.id,
+      movie_title: movie.title,
+      slot_role: movie.slotRole ?? "primary",
+    });
+    showToast(`Movie night locked in! Enjoy "${movie.title}".`);
+  };
+
+  const handleThisOrThatWinner = (winner: RecommendedMovie) => {
+    setThisOrThatOpen(false);
+    setActiveResultTab("main");
+
+    // Promote winner to #1 MATCH slot in current view without throwing away backups
+    const sourcePool =
+      slateHistory.length > 0 ? slateHistory.flat() : results;
+    const backups = sourcePool
+      .filter((m) => m.id !== winner.id)
+      .slice(0, 2)
+      .map((m) => ({ ...m, role: "alternative" as const }));
+    const promoted: RecommendedMovie[] = [
+      { ...winner, role: "primary" as const },
+      ...backups,
+    ];
+    setResults(promoted);
+    setPulsingMovieId(winner.id);
+    handleLockInTonight(winner);
+    afterLayoutPaint(() =>
+      scrollToElement(resultsSectionRef.current, { align: "top", offsetPx: 20 })
+    );
+  };
   const activeLoading = isSimilarView ? similarLoading : loading;
 
-  // Post-load results focus & pulse (never runs on initial mount)
+  // Fetch non-fabricated progressive live community stats for visible cards
+  useEffect(() => {
+    if (activeLoading || step !== "results" || activeMovies.length === 0) return;
+    const controller = new AbortController();
+    const ids = activeMovies.map((m) => m.id).slice(0, 6);
+    void fetch(`/api/social-proof?ids=${ids.join(",")}`, {
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: { stats?: Record<number, LiveMovieSocialStats> } | null
+        ) => {
+          if (data?.stats) {
+            setLiveSocialStatsById((prev) => ({ ...prev, ...data.stats }));
+          }
+        }
+      )
+      .catch(() => {
+        // Silent fallback to verifiable TMDB audience signals
+      });
+    return () => controller.abort();
+  }, [activeLoading, activeMovies, step]);
+
+  // Scroll results section cleanly into view once mounted for generation/refresh
+  useEffect(() => {
+    if (step !== "results" || !pendingResultsScrollRef.current) return;
+    pendingResultsScrollRef.current = false;
+    return afterLayoutPaint(() => {
+      scrollToElement(resultsSectionRef.current, { align: "top", offsetPx: 20 });
+    });
+  }, [step, activeLoading]);
+
+  // Post-load results focus, framing & pulse (never runs on initial mount)
   useEffect(() => {
     if (activeLoading || step !== "results" || activeMovies.length === 0) return;
     if (!pendingResultsFocusRef.current) return;
     pendingResultsFocusRef.current = false;
     setPulsingMovieId(activeMovies[0].id);
-    const raf = requestAnimationFrame(() => {
+    return afterLayoutPaint(() => {
+      scrollToElement(resultsSectionRef.current, { align: "top", offsetPx: 20 });
       focusWithoutScroll(resultsHeadingRef.current);
     });
-    return () => cancelAnimationFrame(raf);
   }, [activeLoading, activeMovies, step]);
 
   useEffect(() => {
@@ -1603,9 +1790,12 @@ export function DiscoveryApp({
     const reason = pendingStepFocusRef.current;
     if (!reason || step === "results" || step === "welcome") return;
     pendingStepFocusRef.current = null;
-    const raf = requestAnimationFrame(() => {
+    return afterLayoutPaint(() => {
       if (reason === "edit_vibe") {
-        scrollToElement(aiFormRef.current ?? stepSectionRef.current, "start");
+        scrollToElement(aiFormRef.current ?? stepSectionRef.current, {
+          align: "top",
+          offsetPx: 24,
+        });
         const input = aiInputRef.current;
         if (input) {
           focusWithoutScroll(input);
@@ -1617,11 +1807,10 @@ export function DiscoveryApp({
           }
         }
       } else {
-        scrollToElement(stepSectionRef.current, "start");
+        scrollToElement(stepSectionRef.current, { align: "top", offsetPx: 24 });
         focusWithoutScroll(stepHeadingRef.current);
       }
     });
-    return () => cancelAnimationFrame(raf);
   }, [step]);
 
   const renderHeader = (onDark: boolean) => (
@@ -1868,28 +2057,71 @@ export function DiscoveryApp({
                         {aiVibeInputError}
                       </p>
                     )}
-                    <div className="mt-3">
-                      <span className="mb-2 block text-[11px] font-extrabold uppercase tracking-wider text-[#4B4F58]">
-                        TRY AN EXAMPLE:
-                      </span>
-                      <div className="flex w-full flex-col gap-2">
+                    <div className="mt-3.5 border-t-2 border-dashed border-[#111111]/15 pt-3.5">
+                      <div className="mb-2.5 flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#111111]">
+                          <span
+                            aria-hidden="true"
+                            className="inline-block h-2 w-2 rounded-[2px] border border-[#111111] bg-[#D0FF00]"
+                          />
+                          TRY AN EXAMPLE
+                        </span>
+                        <span className="hidden text-[11px] font-bold text-[#4B4F58] sm:inline">
+                          Tap a card to match
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
                         {[
-                          "Mind-bending Korean thriller from the 2010s",
-                          "Cozy family animation under 95 min",
-                          "Hidden-gem heist comedy with friends",
-                        ].map((example) => (
+                          {
+                            prompt: "Mind-bending Korean thriller from the 2010s",
+                            tag: "Twisty Thriller",
+                            swatch: "nb-swatch-teal",
+                            Icon: Brain,
+                          },
+                          {
+                            prompt: "Cozy family animation under 95 min",
+                            tag: "Feel-Good",
+                            swatch: "nb-swatch-lime",
+                            Icon: Heart,
+                          },
+                          {
+                            prompt: "Hidden-gem heist comedy with friends",
+                            tag: "Hidden Gem",
+                            swatch: "nb-swatch-pink",
+                            Icon: Gem,
+                          },
+                        ].map(({ prompt, tag, swatch, Icon }) => (
                           <button
-                            key={example}
+                            key={prompt}
                             type="button"
                             disabled={aiVibeLoading}
-                            onClick={() => void handleAiVibeSubmit(example)}
-                            className="flex w-full items-center justify-between gap-2 rounded-xl border-2 border-[#111111]/25 bg-[#FAFBF7] px-3 py-2 text-left text-xs font-bold text-[#111111] transition hover:border-[#111111] hover:bg-[#D0FF00] disabled:opacity-50"
+                            onClick={() => void handleAiVibeSubmit(prompt)}
+                            className="nb-example-card group flex w-full flex-col justify-between gap-2 rounded-xl p-3 text-left disabled:cursor-not-allowed disabled:opacity-50 md:gap-2.5 md:p-3.5"
                           >
-                            <span className="min-w-0 flex-1 leading-snug">{example}</span>
-                            <ArrowUpRight
-                              className="h-3.5 w-3.5 shrink-0 stroke-[2.5] text-[#4B4F58]"
-                              aria-hidden="true"
-                            />
+                            <div className="flex w-full items-center justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <span
+                                  className={`${swatch} inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-[1.5px] border-[#111111] sm:h-8 sm:w-8`}
+                                >
+                                  <Icon
+                                    className="h-3.5 w-3.5 stroke-[2.4] sm:h-4 sm:w-4"
+                                    aria-hidden="true"
+                                  />
+                                </span>
+                                <span className="truncate text-[10px] font-extrabold uppercase tracking-wider text-[#4B4F58]">
+                                  {tag}
+                                </span>
+                              </div>
+                              <span className="nb-example-arrow inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md">
+                                <ArrowUpRight
+                                  className="h-3.5 w-3.5 stroke-[2.5]"
+                                  aria-hidden="true"
+                                />
+                              </span>
+                            </div>
+                            <span className="block text-xs font-extrabold leading-snug text-[#111111]">
+                              {prompt}
+                            </span>
                           </button>
                         ))}
                       </div>
@@ -2181,10 +2413,21 @@ export function DiscoveryApp({
                   </div>
 
                   {/* Optional Filters Accordion */}
-                  <div className="nb-card mt-4 rounded-2xl">
+                  <div ref={filtersPanelRef} className="nb-card mt-4 rounded-2xl">
                     <button
                       type="button"
-                      onClick={() => setShowFilters((v) => !v)}
+                      onClick={() => {
+                        const nextOpen = !showFilters;
+                        setShowFilters(nextOpen);
+                        if (nextOpen) {
+                          afterLayoutPaint(() =>
+                            scrollToElement(filtersPanelRef.current, {
+                              align: "nearest",
+                              offsetPx: 24,
+                            })
+                          );
+                        }
+                      }}
                       aria-expanded={showFilters}
                       className="flex w-full items-center justify-between px-5 py-4 text-left"
                     >
@@ -2481,7 +2724,15 @@ export function DiscoveryApp({
                     type="button"
                     role="tab"
                     aria-selected={!isSimilarView}
-                    onClick={() => setActiveResultTab("main")}
+                    onClick={() => {
+                      setActiveResultTab("main");
+                      afterLayoutPaint(() =>
+                        scrollToElement(resultsSectionRef.current, {
+                          align: "top",
+                          offsetPx: 20,
+                        })
+                      );
+                    }}
                     className={`rounded-xl border-2 border-[#111111] px-4 py-2 text-xs font-extrabold transition sm:text-sm ${
                       !isSimilarView
                         ? "bg-[#D0FF00] text-[#111111] shadow-[3px_3px_0px_#111111]"
@@ -2502,7 +2753,15 @@ export function DiscoveryApp({
                       type="button"
                       role="tab"
                       aria-selected={isSimilarView}
-                      onClick={() => setActiveResultTab("similar")}
+                      onClick={() => {
+                        setActiveResultTab("similar");
+                        afterLayoutPaint(() =>
+                          scrollToElement(resultsSectionRef.current, {
+                            align: "top",
+                            offsetPx: 20,
+                          })
+                        );
+                      }}
                       className="inline-flex items-center gap-1.5 py-2 pl-3.5 pr-2 text-xs font-extrabold sm:text-sm"
                     >
                       <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -2566,9 +2825,16 @@ export function DiscoveryApp({
                 activeMovies.length > 0 &&
                 (() => {
                   const pacing = getRefreshPacingState(vibeRefreshCount);
-                  if (slateHistory.length <= 1 && !pacing.nudgeMessage) return null;
+                  const tieBreakerPool =
+                    slateHistory.length > 0 ? slateHistory.flat() : activeMovies;
+                  const showTieBreaker =
+                    tieBreakerPool.length >= 2 &&
+                    (vibeRefreshCount >= 1 || slateHistory.length >= 2);
+                  if (slateHistory.length <= 1 && !pacing.nudgeMessage && !showTieBreaker) {
+                    return null;
+                  }
                   return (
-                    <div className="mb-5 rounded-2xl border-2 border-[#111111] bg-white p-3.5 shadow-[3px_3px_0px_#111111] sm:p-4">
+                    <div className="mb-4 rounded-2xl border-2 border-[#111111] bg-white p-3.5 shadow-[3px_3px_0px_#111111] sm:p-4">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         {slateHistory.length > 1 && (
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -2583,6 +2849,13 @@ export function DiscoveryApp({
                                   setActiveSlateIndex(idx);
                                   setResults(slate);
                                   setSlateFeedbackByMovieId({});
+                                  setLockedInMovieId(null);
+                                  afterLayoutPaint(() =>
+                                    scrollToElement(resultsSectionRef.current, {
+                                      align: "top",
+                                      offsetPx: 20,
+                                    })
+                                  );
                                 }}
                                 className={`rounded-lg border-2 border-[#111111] px-2.5 py-1 text-xs font-extrabold transition ${
                                   activeSlateIndex === idx
@@ -2596,29 +2869,42 @@ export function DiscoveryApp({
                           </div>
                         )}
 
-                        {pacing.stage === "paused" && (
-                          <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {showTieBreaker && (
                             <button
                               type="button"
-                              onClick={handlePickOneForMe}
+                              onClick={() => setThisOrThatOpen(true)}
                               className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-[#D0FF00] px-3 py-1.5 text-xs font-extrabold text-[#111111]"
                             >
-                              <Dices className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
-                              Pick One For Me
+                              <Swords className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
+                              Help Me Choose (A vs B)
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                pendingStepFocusRef.current = activeAiPrompt ? "edit_vibe" : "step";
-                                setStep(activeAiPrompt ? 1 : 3);
-                              }}
-                              className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-[#FAFBF7] px-3 py-1.5 text-xs font-extrabold text-[#111111]"
-                            >
-                              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                              {activeAiPrompt ? "Try New Vibe" : "Adjust Filters"}
-                            </button>
-                          </div>
-                        )}
+                          )}
+
+                          {pacing.stage === "paused" && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={handlePickOneForMe}
+                                className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-[#00BCC8] px-3 py-1.5 text-xs font-extrabold text-[#111111]"
+                              >
+                                <Dices className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
+                                Random Tie-Breaker
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  pendingStepFocusRef.current = activeAiPrompt ? "edit_vibe" : "step";
+                                  setStep(activeAiPrompt ? 1 : 3);
+                                }}
+                                className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-[#FAFBF7] px-3 py-1.5 text-xs font-extrabold text-[#111111]"
+                              >
+                                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                                {activeAiPrompt ? "Try New Vibe" : "Adjust Filters"}
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
 
                       {pacing.nudgeMessage && (
@@ -2677,12 +2963,12 @@ export function DiscoveryApp({
                   <p className="font-display text-xl uppercase text-[#111111]">
                     {isSimilarView
                       ? "No more close tonal matches left!"
-                      : "You've seen or skipped every match in this pool!"}
+                      : "You've cleared our top shelf for this vibe!"}
                   </p>
                   <p className="mx-auto mt-2 max-w-md text-sm font-medium text-[#4B4F58]">
                     {isSimilarView
                       ? "Switch back to Your 3 Picks or refresh for another angle."
-                      : "Reset your optional filters, try a different vibe, or review your watched/hidden lists to bring movies back."}
+                      : "Widen your optional filters, try a fresh vibe, or review your Seen & Hidden lists to bring films back."}
                   </p>
                   <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                     {isSimilarView ? (
@@ -2741,6 +3027,10 @@ export function DiscoveryApp({
                           isSaved={savedIdSet.has(activeMovies[0].id)}
                           isPulsing={pulsingMovieId === activeMovies[0].id}
                           focusTitleOnMount={swappedMovieId === activeMovies[0].id}
+                          isLockedIn={lockedInMovieId === activeMovies[0].id}
+                          liveSocialStats={liveSocialStatsById[activeMovies[0].id] ?? null}
+                          onLockInTonight={handleLockInTonight}
+                          onPreviewTrailer={handlePreviewTrailer}
                           onWatched={handleWatched}
                           onNotInterested={handleNotInterested}
                           onMoreLikeThis={handleMoreLikeThis}
@@ -2771,6 +3061,10 @@ export function DiscoveryApp({
                           isSaved={savedIdSet.has(activeMovies[0].id)}
                           isPulsing={pulsingMovieId === activeMovies[0].id}
                           focusTitleOnMount={swappedMovieId === activeMovies[0].id}
+                          isLockedIn={lockedInMovieId === activeMovies[0].id}
+                          liveSocialStats={liveSocialStatsById[activeMovies[0].id] ?? null}
+                          onLockInTonight={handleLockInTonight}
+                          onPreviewTrailer={handlePreviewTrailer}
                           onWatched={handleWatched}
                           onNotInterested={handleNotInterested}
                           onMoreLikeThis={handleMoreLikeThis}
@@ -2803,6 +3097,7 @@ export function DiscoveryApp({
                                 isSaved={savedIdSet.has(movie.id)}
                                 isPulsing={pulsingMovieId === movie.id}
                                 focusTitleOnMount={swappedMovieId === movie.id}
+                                onPreviewTrailer={handlePreviewTrailer}
                                 onWatched={handleWatched}
                                 onNotInterested={handleNotInterested}
                                 onMoreLikeThis={handleMoreLikeThis}
@@ -2850,16 +3145,53 @@ export function DiscoveryApp({
         </footer>
       </div>
 
-      {/* Toast Notification */}
+      {/* Toast Notification (+ optional 1-tap Seen-It taste calibration) */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 left-1/2 z-40 w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 rounded-xl border-2 border-[#111111] bg-[#111111] px-4 py-2.5 text-center text-xs font-extrabold text-[#D0FF00] shadow-[4px_4px_0px_#00BCC8] sm:w-auto sm:text-sm"
+          className="fixed bottom-5 left-1/2 z-40 flex w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 flex-wrap items-center justify-center gap-2.5 rounded-xl border-2 border-[#111111] bg-[#111111] px-4 py-2.5 text-center text-xs font-extrabold text-[#D0FF00] shadow-[4px_4px_0px_#00BCC8] sm:w-auto sm:text-sm"
         >
-          {toast}
+          <span>{toast}</span>
+          {seenCalibrationMovie && (
+            <button
+              type="button"
+              onClick={() => handleSeenLovedCalibration(seenCalibrationMovie)}
+              className="rounded-lg border border-[#111111] bg-[#D0FF00] px-2.5 py-1 text-[11px] font-extrabold text-[#111111] transition hover:bg-[#00BCC8]"
+            >
+              Loved it → tune closer
+            </button>
+          )}
         </div>
       )}
+
+      {/* Inline Trailer Preview Modal */}
+      <TrailerModal
+        movie={trailerModalData?.movie ?? null}
+        videoId={trailerModalData?.videoId ?? null}
+        creditsRollLabel={
+          trailerModalData
+            ? formatCreditsRollTime(trailerModalData.movie.runtime)
+            : null
+        }
+        isLockedIn={
+          trailerModalData ? lockedInMovieId === trailerModalData.movie.id : false
+        }
+        onClose={() => setTrailerModalData(null)}
+        onLockIn={handleLockInTonight}
+        onSwapPick={(m) => handleNotInterested(m)}
+        onStreamProviderClick={handleStreamProviderClick}
+      />
+
+      {/* 2-Card Quick Tie-Breaker Modal */}
+      <ThisOrThatModal
+        open={thisOrThatOpen}
+        candidates={
+          slateHistory.length > 0 ? slateHistory.flat() : activeMovies
+        }
+        onClose={() => setThisOrThatOpen(false)}
+        onSelectWinner={handleThisOrThatWinner}
+      />
 
       {/* Local Lists Drawer */}
       <HistoryDrawer

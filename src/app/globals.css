@@ -919,6 +919,64 @@ html[data-theme="dark"] .nb-skeleton-shimmer {
   background-size: 200% 100%;
 }
 
+/* Try-an-Example Neo-Brutalist Prompt Cards */
+.nb-example-card {
+  border: 2px solid #111111;
+  background-color: #fafbf7;
+  box-shadow: 3px 3px 0px #111111;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.nb-example-card:hover:not(:disabled) {
+  transform: translate(-1.5px, -1.5px);
+  box-shadow: 4.5px 4.5px 0px #111111;
+  background-color: #ffffff;
+}
+
+.nb-example-card:active:not(:disabled) {
+  transform: translate(1.5px, 1.5px);
+  box-shadow: 1px 1px 0px #111111;
+}
+
+.nb-example-arrow {
+  border: 1.5px solid #111111;
+  background-color: #ffffff;
+  color: #111111;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.nb-example-card:hover:not(:disabled) .nb-example-arrow {
+  background-color: #d0ff00;
+  transform: translate(1px, -1px);
+}
+
+html[data-theme="dark"] .nb-example-card {
+  background-color: #1c2030 !important;
+  border-color: #464e6b !important;
+  box-shadow: 3px 3px 0px #000000 !important;
+}
+
+html[data-theme="dark"] .nb-example-card:hover:not(:disabled) {
+  background-color: #23283c !important;
+  border-color: #9ec226 !important;
+  box-shadow: 4.5px 4.5px 0px #000000 !important;
+}
+
+html[data-theme="dark"] .nb-example-arrow {
+  background-color: #141724 !important;
+  border-color: #464e6b !important;
+  color: #f3f5fc !important;
+}
+
+html[data-theme="dark"] .nb-example-card:hover:not(:disabled) .nb-example-arrow {
+  background-color: #9ec226 !important;
+  border-color: #0b0c12 !important;
+  color: #0d0e14 !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-step,
   .animate-ticket,

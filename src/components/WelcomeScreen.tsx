@@ -93,10 +93,10 @@ export function WelcomeScreen({ onStart }: WelcomeScreenProps) {
       </ul>
 
       {/* Subtle Secondary Watchlist Info */}
-      <p className="mt-5 inline-flex max-w-md items-center justify-center gap-2 text-xs font-medium leading-relaxed text-[#4B4F58] sm:mt-6 sm:max-w-none sm:text-sm">
+      <p className="mt-5 max-w-sm text-center text-xs font-medium leading-relaxed text-[#4B4F58] sm:mt-6 sm:inline-flex sm:max-w-none sm:items-center sm:justify-center sm:gap-1.5 sm:text-sm">
         <Bookmark
-          className="h-3.5 w-3.5 shrink-0 text-[#4B4F58]"
-          strokeWidth={1.75}
+          className="mr-1.5 inline-block h-3.5 w-3.5 shrink-0 align-[-0.18em] text-[#4B4F58] sm:mr-0"
+          strokeWidth={2}
           aria-hidden="true"
         />
         <span>

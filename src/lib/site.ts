@@ -70,4 +70,32 @@ export const CURATED_GUIDE_LINKS: CuratedGuideLink[] = [
     description:
       "High-energy thrillers, stylish heists, martial arts, and big-screen spectacles.",
   },
+  {
+    href: "/movies-under-90-minutes",
+    title: "Great Movies Under 90 Minutes",
+    shortTitle: "Under 90 Min",
+    description:
+      "Tight thrillers, breezy comedies, and heartfelt gems you can finish before bedtime.",
+  },
+  {
+    href: "/thrillers-under-100-minutes",
+    title: "Tight Thrillers Under 100 Minutes",
+    shortTitle: "Fast Thrillers",
+    description:
+      "Zero-filler suspense, survival horror, and taut mysteries with ruthless pacing.",
+  },
+  {
+    href: "/horror-movies-based-on-true-stories",
+    title: "Horror Movies Based on True Stories",
+    shortTitle: "True-Story Horror",
+    description:
+      "Verified real-case hauntings, true-crime terrors, and survival nightmares without fake hoaxes.",
+  },
+  {
+    href: "/date-night-movies-neither-has-seen",
+    title: "Date Night Movies Neither Has Seen",
+    shortTitle: "Date Night",
+    description:
+      "Fresh romantic comedies, smart whodunits, and conversation-starter picks you can agree on fast.",
+  },
 ];

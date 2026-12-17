@@ -15,6 +15,7 @@ import {
   Flame,
   Gem,
   Heart,
+  Play,
   Popcorn,
   RefreshCw,
   SlidersHorizontal,
@@ -22,6 +23,7 @@ import {
   Star,
   Ticket,
   TrendingUp,
+  Users,
   X,
 } from "lucide-react";
 import type { RecommendedMovie } from "@/types/movie";
@@ -32,7 +34,17 @@ import {
   type AiMissReason,
   type SpotOnReason,
 } from "@/lib/aiFeedback";
-import { focusWithoutScroll, scrollToElement } from "@/lib/scrollFocus";
+import {
+  afterLayoutPaint,
+  focusWithoutScroll,
+  scrollToElement,
+} from "@/lib/scrollFocus";
+import {
+  buildMovieSocialProof,
+  extractYouTubeVideoId,
+  formatCreditsRollTime,
+  type LiveMovieSocialStats,
+} from "@/lib/socialProof";
 import { LANGUAGE_LABEL_MAP } from "@/lib/taxonomy";
 import { MoviePoster } from "./MoviePoster";
 
@@ -82,6 +94,10 @@ interface MovieResultCardProps {
   onSwapOnMiss?: (movie: RecommendedMovie) => void;
   isPulsing?: boolean;
   focusTitleOnMount?: boolean;
+  isLockedIn?: boolean;
+  onLockInTonight?: (movie: RecommendedMovie) => void;
+  onPreviewTrailer?: (movie: RecommendedMovie, videoId: string) => void;
+  liveSocialStats?: LiveMovieSocialStats | null;
 }
 
 function formatRuntime(minutes: number | null): string | null {
@@ -108,9 +124,14 @@ export function MovieResultCard({
   onSwapOnMiss,
   isPulsing = false,
   focusTitleOnMount = false,
+  isLockedIn = false,
+  onLockInTonight,
+  onPreviewTrailer,
+  liveSocialStats = null,
 }: MovieResultCardProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
+  const spotOnDrawerRef = useRef<HTMLDivElement | null>(null);
   const missDrawerRef = useRef<HTMLDivElement | null>(null);
   const firstMissChipRef = useRef<HTMLButtonElement | null>(null);
   const displayedSentRef = useRef(false);
@@ -119,6 +140,11 @@ export function MovieResultCard({
   const [trayActivityTick, setTrayActivityTick] = useState(0);
   const [spotOnBounce, setSpotOnBounce] = useState(false);
   const [saveBounce, setSaveBounce] = useState(false);
+  const [creditsRollLabel, setCreditsRollLabel] = useState<string | null>(null);
+
+  useEffect(() => {
+    setCreditsRollLabel(formatCreditsRollTime(movie.runtime));
+  }, [movie.id, movie.runtime]);
 
   // Close follow-up tray whenever the card switches to a new movie
   useEffect(() => {
@@ -128,21 +154,23 @@ export function MovieResultCard({
   // Focus & scroll card cleanly after a single-card swap
   useEffect(() => {
     if (!focusTitleOnMount) return;
-    const raf = requestAnimationFrame(() => {
-      scrollToElement(cardRef.current, "start");
+    return afterLayoutPaint(() => {
+      scrollToElement(cardRef.current, { align: "center" });
       focusWithoutScroll(titleRef.current);
     });
-    return () => cancelAnimationFrame(raf);
   }, [focusTitleOnMount, movie.id]);
 
-  // Keep negative feedback drawer centered & focus first reason chip when opened
+  // Keep opened feedback drawer centered in view (& focus first reason chip on miss)
   useEffect(() => {
-    if (openTray !== "missed") return;
-    const raf = requestAnimationFrame(() => {
-      scrollToElement(missDrawerRef.current, "center");
-      focusWithoutScroll(firstMissChipRef.current);
+    if (openTray === null) return;
+    return afterLayoutPaint(() => {
+      if (openTray === "spot_on") {
+        scrollToElement(spotOnDrawerRef.current, { align: "center" });
+      } else {
+        scrollToElement(missDrawerRef.current, { align: "center" });
+        focusWithoutScroll(firstMissChipRef.current);
+      }
     });
-    return () => cancelAnimationFrame(raf);
   }, [openTray]);
 
   useEffect(() => {
@@ -352,25 +380,26 @@ export function MovieResultCard({
             isPulsing ? "nb-card-pulse ring-4 ring-[#D0FF00]/75" : ""
           }`}
         >
-          {/* Single compact header row: #1 MATCH | (desktop Spot on / Off vibe) | Rating */}
+          {/* Single compact header row: #1 MATCH left | (desktop Spot on / Off vibe + Rating) right */}
           <div className="mb-3 flex w-full items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-[#111111] bg-[#D0FF00] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#111111] shadow-[2px_2px_0px_#111111] sm:text-xs">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                #1 MATCH
-              </span>
-              {renderFeedbackPills("desktop")}
-            </div>
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-[#111111] bg-[#D0FF00] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#111111] shadow-[2px_2px_0px_#111111] sm:text-xs">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              #1 MATCH
+            </span>
 
-            {movie.rating !== null && (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border-2 border-[#111111] bg-[#00BCC8] px-2.5 py-1 text-xs font-extrabold text-[#111111] sm:px-3">
-                <Star
-                  className="h-3.5 w-3.5 fill-[#D0FF00] text-[#111111]"
-                  aria-hidden="true"
-                />
-                {movie.rating.toFixed(1)} / 10
-              </span>
-            )}
+            <div className="flex shrink-0 items-center gap-2">
+              {renderFeedbackPills("desktop")}
+
+              {movie.rating !== null && (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border-2 border-[#111111] bg-[#00BCC8] px-2.5 py-1 text-xs font-extrabold text-[#111111] sm:px-3">
+                  <Star
+                    className="h-3.5 w-3.5 fill-[#D0FF00] text-[#111111]"
+                    aria-hidden="true"
+                  />
+                  {movie.rating.toFixed(1)} / 10
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Responsive body: mobile horizontal poster+meta header; desktop full poster left + details right */}
@@ -404,6 +433,11 @@ export function MovieResultCard({
                     {runtimeLabel}
                   </span>
                 )}
+                {creditsRollLabel && (
+                  <span className="inline-flex items-center gap-1 rounded-lg border-2 border-[#111111] bg-[#D0FF00]/30 px-2 py-0.5">
+                    {creditsRollLabel}
+                  </span>
+                )}
                 <span className="rounded-lg border-2 border-[#111111] bg-[#FAFBF7] px-2 py-0.5">
                   {languageLabel}
                 </span>
@@ -424,23 +458,37 @@ export function MovieResultCard({
             </div>
 
             <div className="col-span-2 flex min-w-0 flex-col gap-2.5 md:col-span-1 md:col-start-2 md:row-start-2 md:mt-2.5">
-              {/* Compact "Why This Fits" Callout */}
-              <div className="rounded-xl border-2 border-[#111111] bg-[#FAFBF7] px-3 py-2 shadow-[2.5px_2.5px_0px_#111111]">
-                <div className="mb-0.5 flex items-center gap-1.5">
-                  <span className="inline-flex h-4 w-4 items-center justify-center rounded border-[1.5px] border-[#111111] bg-[#D0FF00] text-[#111111]">
-                    <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
-                  </span>
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#111111]">
-                    WHY THIS FITS
-                  </span>
-                </div>
-                <p className="line-clamp-2 text-xs font-semibold leading-snug text-[#111111] sm:text-sm">
-                  {movie.matchReason}
-                </p>
-              </div>
+              {/* "The Pitch" Callout + Progressive Social Proof */}
+              {(() => {
+                const socialProof = buildMovieSocialProof(movie, liveSocialStats);
+                return (
+                  <div className="rounded-xl border-2 border-[#111111] bg-[#FAFBF7] px-3 py-2 shadow-[2.5px_2.5px_0px_#111111]">
+                    <div className="mb-0.5 flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#111111]">
+                        <span className="inline-flex h-4 w-4 items-center justify-center rounded border-[1.5px] border-[#111111] bg-[#D0FF00] text-[#111111]">
+                          <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                        </span>
+                        THE PITCH
+                      </span>
+                      {socialProof && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#008C96]">
+                          <Users className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>{socialProof.label}</span>
+                        </span>
+                      )}
+                    </div>
+                    <p className="line-clamp-2 text-xs font-semibold leading-snug text-[#111111] sm:text-sm">
+                      {movie.matchReason}
+                    </p>
+                  </div>
+                );
+              })()}
 
               {onFeedback && openTray === "spot_on" && (
-                <div className="nb-feedback-tray-positive animate-step rounded-2xl px-3.5 py-2.5">
+                <div
+                  ref={spotOnDrawerRef}
+                  className="nb-feedback-tray-positive animate-step rounded-2xl px-3.5 py-2.5"
+                >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
@@ -647,22 +695,84 @@ export function MovieResultCard({
 
               {/* Aligned Bottom Action Area */}
               <div className="mt-auto flex flex-col gap-2 pt-1">
+                {isLockedIn && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-[#111111] bg-[#D0FF00]/55 px-3 py-2 text-xs font-extrabold text-[#111111]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-[1.5px] border-[#111111] bg-[#D0FF00] text-[#111111]">
+                        <Check className="h-3.5 w-3.5 stroke-[2.75]" aria-hidden="true" />
+                      </span>
+                      <span>
+                        Tonight&apos;s pick is locked in!
+                        {creditsRollLabel ? ` ${creditsRollLabel}.` : ""}
+                      </span>
+                    </span>
+                    {onLockInTonight && (
+                      <button
+                        type="button"
+                        onClick={() => onLockInTonight(movie)}
+                        className="text-[11px] font-extrabold underline decoration-2 underline-offset-2 hover:opacity-80"
+                      >
+                        Unlock
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-                  {movie.trailerUrl && (
-                    <a
-                      href={movie.trailerUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                  {onLockInTonight && (
+                    <button
+                      type="button"
                       onClick={() => {
                         setOpenTray(null);
-                        onTrailerClick?.(movie);
+                        onLockInTonight(movie);
                       }}
-                      className="nb-btn col-span-2 inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#D0FF00] px-4 text-xs font-extrabold text-[#111111] sm:col-span-1 sm:w-auto sm:text-sm"
+                      className={`nb-btn col-span-2 inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-extrabold text-[#111111] sm:col-span-1 sm:w-auto sm:text-sm ${
+                        isLockedIn ? "bg-[#00BCC8]" : "bg-[#D0FF00]"
+                      }`}
                     >
-                      Watch Trailer
-                      <ExternalLink className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
-                    </a>
+                      <Check className="h-3.5 w-3.5 stroke-[2.75] sm:h-4 sm:w-4" aria-hidden="true" />
+                      {isLockedIn ? "Locked In" : "Watch This Tonight"}
+                    </button>
                   )}
+
+                  {(() => {
+                    const videoId = extractYouTubeVideoId(movie.trailerUrl);
+                    if (videoId && onPreviewTrailer) {
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenTray(null);
+                            onPreviewTrailer(movie, videoId);
+                          }}
+                          className={`nb-btn inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold text-[#111111] sm:px-4 sm:text-sm ${
+                            onLockInTonight ? "bg-white" : "col-span-2 bg-[#D0FF00] sm:col-span-1"
+                          }`}
+                        >
+                          <Play className="h-3.5 w-3.5 fill-current sm:h-4 sm:w-4" aria-hidden="true" />
+                          Preview Trailer
+                        </button>
+                      );
+                    }
+                    if (!movie.trailerUrl) return null;
+                    return (
+                      <a
+                        href={movie.trailerUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => {
+                          setOpenTray(null);
+                          onTrailerClick?.(movie);
+                        }}
+                        className={`nb-btn inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold text-[#111111] sm:px-4 sm:text-sm ${
+                          onLockInTonight ? "bg-white" : "col-span-2 bg-[#D0FF00] sm:col-span-1"
+                        }`}
+                      >
+                        Preview Trailer
+                        <ExternalLink className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+                      </a>
+                    );
+                  })()}
 
                   <button
                     type="button"
@@ -683,7 +793,7 @@ export function MovieResultCard({
                     ) : (
                       <>
                         <Bookmark className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
-                        Watchlist
+                        Save for Later
                       </>
                     )}
                   </button>
@@ -694,16 +804,17 @@ export function MovieResultCard({
                       setOpenTray(null);
                       onMoreLikeThis(movie);
                     }}
-                    className="nb-btn inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-white px-3.5 text-xs font-bold text-[#111111] hover:bg-[#FAFBF7] sm:px-4 sm:text-sm"
+                    className="nb-btn col-span-2 inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-white px-3.5 text-xs font-bold text-[#111111] hover:bg-[#FAFBF7] sm:col-span-1 sm:px-4 sm:text-sm"
                   >
                     <Sparkles className="h-3.5 w-3.5 text-[#00BCC8] sm:h-4 sm:w-4" aria-hidden="true" />
                     More Like This
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 border-t-2 border-dashed border-[#111111]/15 pt-2 sm:flex sm:flex-wrap sm:items-center">
+                <div className="grid grid-cols-2 gap-2 border-t-2 border-dashed border-[#111111]/15 pt-2 md:hidden">
                   <button
                     type="button"
+                    aria-label="Seen It - mark already watched"
                     onClick={() => {
                       setOpenTray(null);
                       onWatched(movie);
@@ -713,10 +824,11 @@ export function MovieResultCard({
                     <span className="nb-swatch-teal inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-[1.5px] border-[#111111]">
                       <Eye className="h-3 w-3 stroke-[2.4]" aria-hidden="true" />
                     </span>
-                    <span>Already Watched</span>
+                    <span>Seen It</span>
                   </button>
                   <button
                     type="button"
+                    aria-label="Not Tonight - hide this pick"
                     onClick={() => {
                       setOpenTray(null);
                       onNotInterested(movie);
@@ -726,7 +838,7 @@ export function MovieResultCard({
                     <span className="nb-swatch-pink inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-[1.5px] border-[#111111]">
                       <EyeOff className="h-3 w-3 stroke-[2.4]" aria-hidden="true" />
                     </span>
-                    <span>Not Interested</span>
+                    <span>Not Tonight</span>
                   </button>
                 </div>
               </div>
@@ -805,7 +917,7 @@ export function MovieResultCard({
                 <span className="inline-flex h-4 w-4 items-center justify-center rounded border border-[#111111] bg-[#D0FF00] text-[#111111]">
                   <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
                 </span>
-                WHY THIS FITS YOUR MOOD
+                THE PITCH
               </span>
             </div>
             <p className="text-xs font-semibold leading-snug text-[#111111]">
@@ -853,18 +965,34 @@ export function MovieResultCard({
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t-2 border-dashed border-[#111111]/15 pt-3.5">
-          {movie.trailerUrl && (
-            <a
-              href={movie.trailerUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => onTrailerClick?.(movie)}
-              className="inline-flex items-center gap-1 rounded-lg border-2 border-[#111111] bg-[#D0FF00] px-2.5 py-1.5 text-xs font-extrabold text-[#111111] transition hover:bg-[#c2ef00]"
-            >
-              Trailer
-              <ExternalLink className="h-3 w-3" aria-hidden="true" />
-            </a>
-          )}
+          {(() => {
+            const videoId = extractYouTubeVideoId(movie.trailerUrl);
+            if (videoId && onPreviewTrailer) {
+              return (
+                <button
+                  type="button"
+                  onClick={() => onPreviewTrailer(movie, videoId)}
+                  className="inline-flex items-center gap-1 rounded-lg border-2 border-[#111111] bg-[#D0FF00] px-2.5 py-1.5 text-xs font-extrabold text-[#111111] transition hover:bg-[#c2ef00]"
+                >
+                  <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+                  Trailer
+                </button>
+              );
+            }
+            if (!movie.trailerUrl) return null;
+            return (
+              <a
+                href={movie.trailerUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => onTrailerClick?.(movie)}
+                className="inline-flex items-center gap-1 rounded-lg border-2 border-[#111111] bg-[#D0FF00] px-2.5 py-1.5 text-xs font-extrabold text-[#111111] transition hover:bg-[#c2ef00]"
+              >
+                Trailer
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </a>
+            );
+          })()}
           <button
             type="button"
             onClick={() => {
@@ -896,7 +1024,7 @@ export function MovieResultCard({
             className="nb-action-chip nb-action-chip-watched inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-extrabold tracking-tight"
           >
             <Eye className="h-3.5 w-3.5 shrink-0 stroke-[2.4]" aria-hidden="true" />
-            <span>Watched</span>
+            <span>Seen It</span>
           </button>
           <button
             type="button"

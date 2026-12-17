@@ -8,12 +8,12 @@ import {
 import { WORLD_COUNTRIES } from "../world/countries.ts";
 
 describe("Technical SEO: Sitemap, Robots, and Host Canonicalization", () => {
-  it("buildSitemapEntries returns exactly 18 clean HTTPS canonical URLs without fabricated lastModified", () => {
+  it("buildSitemapEntries returns exactly 22 clean HTTPS canonical URLs without fabricated lastModified", () => {
     const entries = buildSitemapEntries();
-    assert.equal(entries.length, 18);
+    assert.equal(entries.length, 22);
 
     const urls = entries.map((entry) => entry.url);
-    assert.equal(new Set(urls).size, 18);
+    assert.equal(new Set(urls).size, 22);
 
     assert.ok(urls.includes("https://filmrecommender.com/"));
     assert.ok(urls.includes("https://filmrecommender.com/world-cinema"));
@@ -26,6 +26,18 @@ describe("Technical SEO: Sitemap, Robots, and Host Canonicalization", () => {
     );
     assert.ok(
       urls.includes("https://filmrecommender.com/action-movie-recommendations")
+    );
+    assert.ok(
+      urls.includes("https://filmrecommender.com/movies-under-90-minutes")
+    );
+    assert.ok(
+      urls.includes("https://filmrecommender.com/thrillers-under-100-minutes")
+    );
+    assert.ok(
+      urls.includes("https://filmrecommender.com/horror-movies-based-on-true-stories")
+    );
+    assert.ok(
+      urls.includes("https://filmrecommender.com/date-night-movies-neither-has-seen")
     );
 
     for (const entry of entries) {

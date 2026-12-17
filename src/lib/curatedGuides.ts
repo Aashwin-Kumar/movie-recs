@@ -6,7 +6,15 @@ import {
 } from "@/lib/tmdb";
 import type { MoodId, MovieRecord } from "@/types/movie";
 
-export type CuratedPageKey = "mood" | "hidden-gems" | "recent" | "action";
+export type CuratedPageKey =
+  | "mood"
+  | "hidden-gems"
+  | "recent"
+  | "action"
+  | "under-90"
+  | "thrillers-under-100"
+  | "true-story-horror"
+  | "date-night";
 
 export interface CuratedSectionData {
   id: string;
@@ -104,6 +112,100 @@ const BESPOKE_WHY_WATCH: Record<number, string> = {
     "Lean, neon-gritty sci-fi raid that trims every ounce of fat for pure momentum.",
   104:
     "Kinetic, techno-fueled German classic that still feels faster and fresher than modern thrillers.",
+
+  // Under 90 Minutes
+  210479:
+    "One car, Tom Hardy, and 85 minutes of steadily escalating real-time tension.",
+  8329:
+    "Relentless 78-minute Spanish found-footage horror that starts hot and never blinks.",
+  1817:
+    "High-concept 81-minute bottle thriller trapped inside a single Manhattan phone booth.",
+  447332:
+    "Lean, razor-sharp 90-minute creature thriller built on near-total silence.",
+  80:
+    "Eighty minutes of sunlit, bittersweet Parisian conversation that lingers for days.",
+  587792:
+    "Inventive, heartfelt time-loop rom-com that wraps up cleanly in 90 minutes.",
+  235:
+    "Classic, deeply human 89-minute coming-of-age journey with zero wasted scenes.",
+  10315:
+    "Droll, tactile stop-motion caper packed with Wes Anderson's sharpest wit in 87 minutes.",
+  8392:
+    "Pure, gentle 86-minute Studio Ghibli magic for zero-stress nighttime comfort.",
+  862:
+    "Air-tight 81-minute Pixar classic where every joke and plot beat still lands.",
+
+  // Thrillers Under 100 Minutes
+  300669:
+    "Lean, breathless 88-minute home-invasion thriller built around complete silence.",
+  376570:
+    "Ingenious 82-minute cat-and-mouse siege starring a deaf writer defending her cabin.",
+  511987:
+    "Focused, practical 87-minute hurricane-flood survival horror with zero bloat.",
+  567609:
+    "Wickedly fun 95-minute gothic wedding-night survival thriller with bite.",
+  26388:
+    "White-knuckle 95-minute claustrophobic survival puzzle starring Ryan Reynolds.",
+  45612:
+    "Crisp 93-minute sci-fi train puzzle that keeps tightening its clock.",
+  486947:
+    "Minimalist 85-minute Danish 911-dispatch thriller driven purely by voice and dread.",
+  546121:
+    "Taut 90-minute maternal thriller with Sarah Paulson turning every screw smoothly.",
+  489999:
+    "Clever, fast-moving 102-minute screen-life mystery full of sharp misdirection.",
+
+  // True-Story Horror
+  138843:
+    "Based on the Perron family case files — old-school haunted-house craft executed cleanly.",
+  8643:
+    "Inspired by the Anneliese Michel trial, blending courtroom drama with sobering terror.",
+  11013:
+    "Eerie mystery rooted in the 1960s Point Pleasant sightings, heavier on dread than cheap jumps.",
+  49017:
+    "Atmospheric Vatican exorcism study inspired by documented training cases.",
+  16991:
+    "Disturbing 1982 poltergeist case study inspired by the real Doris Bither haunting.",
+  184346:
+    "Dark urban supernatural thriller loosely drawn from NYPD Sergeant Ralph Sarchie's memoirs.",
+  1949:
+    "David Fincher's obsessive, chilling chronicle of the real Northern California Zodiac investigation.",
+  11423:
+    "Bong Joon-ho's haunting, unforgettable masterpiece based on South Korea's Hwaseong murders.",
+  83:
+    "Nerve-shredding 79-minute survival nightmare inspired by Tom and Eileen Lonergan's disappearance.",
+  9885:
+    "Sun-bleached Outback terror loosely rooted in real Australian backpacker crimes.",
+  291081:
+    "Raw wilderness survival horror drawn from the true 2005 Missinaibi bear attack.",
+  65759:
+    "Bleak, haunting true-crime horror examining the real 1990s Snowtown case.",
+
+  // Date Night Movies Neither Has Seen
+  122906:
+    "Warm, funny, surprisingly emotional British time-travel romance that sparks great post-watch talks.",
+  416477:
+    "Sharp, heartfelt true-story comedy about modern love, family expectations, and resilience.",
+  921636:
+    "Vibrant, witty 82-minute South London walk-and-talk rom-com with effortless chemistry.",
+  76:
+    "Timeless Vienna overnight romance fueled by honest conversation and quiet magic.",
+  212778:
+    "Feel-good, zero-cynicism culinary road movie guaranteed to leave both of you hungry and smiling.",
+  50646:
+    "Crisp, rewatchable romantic comedy anchored by a stellar ensemble twist.",
+  445571:
+    "Genuinely funny, fast-paced suburban mystery-comedy that outshines modern studio comedies.",
+  546554:
+    "Breezy, endlessly entertaining whodunit puzzle that makes couples guess together.",
+  329865:
+    "Smart, deeply moving sci-fi mystery that sparks an instant hour-long conversation afterward.",
+  1124:
+    "Dual-magician obsession thriller filled with clues you'll want to dissect right away.",
+  313369:
+    "Lush, bittersweet musical romance with electric chemistry and an unforgettable finale.",
+  116745:
+    "Sunlit, uplifting visual adventure about trading routine for real-world wonder.",
 };
 
 function buildSectionSpecs(): RawSectionSpec[] {
@@ -126,6 +228,13 @@ function buildSectionSpecs(): RawSectionSpec[] {
     (m) => m.releaseYear >= 2020
   ).sort((a, b) => b.releaseYear - a.releaseYear);
   const fallbackAction = FALLBACK_MOVIES.filter((m) => m.genreIds.includes(28));
+  const fallbackShort = FALLBACK_MOVIES.filter(
+    (m) => typeof m.runtime === "number" && m.runtime > 0 && m.runtime <= 100
+  );
+  const fallbackHorror = FALLBACK_MOVIES.filter((m) => m.genreIds.includes(27) || m.genreIds.includes(80));
+  const fallbackDateNight = FALLBACK_MOVIES.filter(
+    (m) => m.genreIds.includes(35) || m.genreIds.includes(10749) || m.genreIds.includes(9648)
+  );
 
   const now = new Date();
   const todayIso = now.toISOString().slice(0, 10);
@@ -332,20 +441,150 @@ function buildSectionSpecs(): RawSectionSpec[] {
         BESPOKE_WHY_WATCH[m.id] ??
         "A fiercely paced action-thriller pick for viewers who want pure kinetic intensity.",
     },
+
+    // =========================================================
+    // PAGE 5: /movies-under-90-minutes
+    // =========================================================
+    {
+      page: "under-90",
+      id: "tight-thrillers-under-90",
+      heading: "Tight Thrillers & Sci-Fi Under 90 Minutes",
+      description:
+        "Zero slow build-up — lean suspense and clever high-concept hooks that finish cleanly before midnight.",
+      limit: 6,
+      pinnedTmdbIds: [104, 220289, 210479, 8329, 1817, 447332],
+      fallback: fallbackShort.slice(0, 8),
+      buildWhyWatch: (m) =>
+        BESPOKE_WHY_WATCH[m.id] ??
+        `Delivers taut ${m.genres.slice(0, 2).join(" / ").toLowerCase()} tension without wasting a minute.`,
+    },
+    {
+      page: "under-90",
+      id: "feel-good-and-comedy-under-90",
+      heading: "Breezy Comedies, Romance & Gems Under 90 Minutes",
+      description:
+        "Smart, warm, self-contained movies when you want a satisfying night watch without a 2.5-hour commitment.",
+      limit: 6,
+      pinnedTmdbIds: [80, 587792, 235, 10315, 8392, 862],
+      fallback: fallbackShort.slice(4, 12),
+      buildWhyWatch: (m) =>
+        BESPOKE_WHY_WATCH[m.id] ??
+        "Complete storytelling and genuine warmth wrapped inside a tight 90-minute runtime.",
+    },
+
+    // =========================================================
+    // PAGE 6: /thrillers-under-100-minutes
+    // =========================================================
+    {
+      page: "thrillers-under-100",
+      id: "relentless-survival-thrillers",
+      heading: "Relentless Survival Thrillers Under 100 Minutes",
+      description:
+        "White-knuckle siege and survival movies that cut every ounce of exposition for pure forward drive.",
+      limit: 6,
+      pinnedTmdbIds: [313922, 300669, 376570, 511987, 567609, 26388],
+      fallback: fallbackShort.slice(0, 8),
+      buildWhyWatch: (m) =>
+        BESPOKE_WHY_WATCH[m.id] ??
+        "High-urgency survival tension engineered to keep your eyes off your phone.",
+    },
+    {
+      page: "thrillers-under-100",
+      id: "sharp-mysteries-under-100",
+      heading: "Sharp Mysteries & Mind-Benders Under 100 Minutes",
+      description:
+        "Tightly plotted crime, time-loop, and real-time puzzles you can start late and still finish tonight.",
+      limit: 6,
+      pinnedTmdbIds: [188166, 14139, 45612, 486947, 546121, 489999],
+      fallback: fallbackShort.slice(4, 12),
+      buildWhyWatch: (m) =>
+        BESPOKE_WHY_WATCH[m.id] ??
+        "Compact, smartly constructed suspense with zero bloated subplots.",
+    },
+
+    // =========================================================
+    // PAGE 7: /horror-movies-based-on-true-stories
+    // =========================================================
+    {
+      page: "true-story-horror",
+      id: "verified-hauntings-and-exorcisms",
+      heading: "Hauntings & Cases Inspired by Real Investigations",
+      description:
+        "Supernatural horror rooted in documented case files — excluding fictional mockumentary hoaxes.",
+      limit: 6,
+      pinnedTmdbIds: [138843, 8643, 11013, 49017, 16991, 184346],
+      fallback: fallbackHorror.slice(0, 8),
+      buildWhyWatch: (m) =>
+        BESPOKE_WHY_WATCH[m.id] ??
+        "Chilling case-file horror inspired by real paranormal investigations.",
+    },
+    {
+      page: "true-story-horror",
+      id: "real-life-crime-and-survival-terror",
+      heading: "True-Crime & Real Survival Terror",
+      description:
+        "Grounded real-world nightmares and obsessive investigations where reality itself is scarier than fiction.",
+      limit: 6,
+      pinnedTmdbIds: [1949, 11423, 83, 9885, 291081, 65759],
+      fallback: fallbackHorror.slice(4, 12),
+      buildWhyWatch: (m) =>
+        BESPOKE_WHY_WATCH[m.id] ??
+        "Harrowing true-case dread anchored in verified real events.",
+    },
+
+    // =========================================================
+    // PAGE 8: /date-night-movies-neither-has-seen
+    // =========================================================
+    {
+      page: "date-night",
+      id: "smart-romcoms-and-feel-good",
+      heading: "Smart Rom-Coms & Feel-Good Picks Beyond the Obvious",
+      description:
+        "Charismatic, genuinely funny date-night favorites that skip stale cliches.",
+      limit: 6,
+      pinnedTmdbIds: [122906, 416477, 921636, 76, 212778, 50646],
+      fallback: fallbackDateNight.slice(0, 8),
+      buildWhyWatch: (m) =>
+        BESPOKE_WHY_WATCH[m.id] ??
+        "Smart, crowd-pleasing chemistry that makes agreeing on one pick easy.",
+    },
+    {
+      page: "date-night",
+      id: "conversation-starter-thrillers-and-mysteries",
+      heading: "Date-Night Thrillers & Whodunits to Debrief Together",
+      description:
+        "Fun puzzles, mystery comedies, and gripping stories built to spark a debate on the couch afterward.",
+      limit: 6,
+      pinnedTmdbIds: [445571, 546554, 329865, 1124, 313369, 116745],
+      fallback: fallbackDateNight.slice(4, 12),
+      buildWhyWatch: (m) =>
+        BESPOKE_WHY_WATCH[m.id] ??
+        "Engaging two-person viewing designed to start an instant conversation when credits roll.",
+    },
   ];
 }
 
+const CORE_DEDUPED_PAGES = new Set<CuratedPageKey>([
+  "mood",
+  "hidden-gems",
+  "recent",
+  "action",
+]);
+
 /**
- * Fetches and globally deduplicates movies across ALL 4 curated guide pages
- * so no movie ever repeats on the same page OR across different curated pages.
+ * Fetches curated guide sections and guarantees zero duplicate movies across sections.
+ * Core 4 guides deduplicate globally together; specialized P1 decision guides deduplicate within their own page.
  */
 export async function getCuratedGuideSectionsForPage(
   page: CuratedPageKey
 ): Promise<CuratedSectionData[]> {
-  const specs = buildSectionSpecs();
+  const allSpecs = buildSectionSpecs();
+  const targetSpecs = CORE_DEDUPED_PAGES.has(page)
+    ? allSpecs.filter((spec) => CORE_DEDUPED_PAGES.has(spec.page))
+    : allSpecs.filter((spec) => spec.page === page);
 
   const rawPools = await Promise.all(
-    specs.map(async (spec) => {
+    targetSpecs.map(async (spec) => {
       const movies = spec.pinnedTmdbIds
         ? await fetchCuratedMoviesByIds(spec.pinnedTmdbIds, spec.fallback)
         : await fetchCuratedGuideList(spec.tmdbParams ?? {}, 20, spec.fallback);
@@ -353,13 +592,12 @@ export async function getCuratedGuideSectionsForPage(
     })
   );
 
-  // One global pass across all 4 pages guarantees 0 duplicates site-wide
-  const globallyUniquePools = dedupeMoviesAcrossSections(rawPools);
+  const dedupedPools = dedupeMoviesAcrossSections(rawPools);
 
-  return specs
+  return targetSpecs
     .map((spec, idx) => ({
       spec,
-      movies: globallyUniquePools[idx] ?? [],
+      movies: dedupedPools[idx] ?? [],
     }))
     .filter(({ spec }) => spec.page === page)
     .map(({ spec, movies }) => ({
