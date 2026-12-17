@@ -1058,8 +1058,6 @@ export function DiscoveryApp({
         return;
       }
 
-      setHasPickedMood(true);
-      setHasPickedOccasion(true);
       setResults(data.recommendations);
       setAiVibeSummary(data.vibe_summary ?? data.summary ?? null);
       setAiVibeApiError(null);
@@ -1813,6 +1811,11 @@ export function DiscoveryApp({
                         <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                         SAME-VIBE SPOTLIGHT
                       </span>
+                    ) : activeAiPrompt !== null ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[#111111] bg-[#D0FF00] px-3 py-1 text-[#111111]">
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        AI Vibe Match
+                      </span>
                     ) : (
                       <>
                         <span className="rounded-lg border-2 border-[#111111] bg-[#D0FF00] px-3 py-1 text-[#111111]">
@@ -1857,21 +1860,39 @@ export function DiscoveryApp({
                     {isSimilarView ? "Next Similar Pick" : "Refresh All 3"}
                   </button>
 
-                  {!isSimilarView && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStep(3);
-                      }}
-                      className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-extrabold text-[#111111] sm:px-4 sm:py-2.5 sm:text-sm"
-                    >
-                      <SlidersHorizontal
-                        className="h-3.5 w-3.5 sm:h-4 sm:w-4"
-                        aria-hidden="true"
-                      />
-                      Tune
-                    </button>
-                  )}
+                  {!isSimilarView &&
+                    (activeAiPrompt !== null ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStep(1);
+                          if (typeof window !== "undefined") {
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }
+                        }}
+                        className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-extrabold text-[#111111] sm:px-4 sm:py-2.5 sm:text-sm"
+                      >
+                        <Sparkles
+                          className="h-3.5 w-3.5 sm:h-4 sm:w-4"
+                          aria-hidden="true"
+                        />
+                        Edit Vibe
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStep(3);
+                        }}
+                        className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-extrabold text-[#111111] sm:px-4 sm:py-2.5 sm:text-sm"
+                      >
+                        <SlidersHorizontal
+                          className="h-3.5 w-3.5 sm:h-4 sm:w-4"
+                          aria-hidden="true"
+                        />
+                        Tune
+                      </button>
+                    ))}
 
                   <button
                     type="button"
