@@ -71,6 +71,7 @@ export type AiPipelineResult =
       source: "ai+tmdb";
       verifiedFromAiCount: number;
       backfilledCount: number;
+      relaxation_notice: string | null;
     }
   | {
       ok: false;
@@ -81,22 +82,22 @@ export type AiPipelineResult =
     };
 
 const AI_TIMEOUT_MS = 12000;
-const AI_MAX_TOKENS = 780;
+const AI_MAX_TOKENS = 860;
 const REQUIRED_CANDIDATE_COUNT = 6;
 
 export const STRUCTURED_VIBE_SYSTEM_PROMPT = [
-  "You are Film Recommender's strict structured-intent movie parser and film curator.",
-  "Return ONLY a single valid JSON object matching this exact contract (no markdown, no code fences, no commentary):",
-  '{"vibe_summary":string,"filters":{"year_min":number|null,"year_max":number|null,"max_runtime":number|null,"genres":string[],"min_rating":number,"hidden_gem":boolean},"candidates":[{"title":string,"year":number,"why":string}]}',
+  "You are Film Recommender's precision movie audit engine and curator.",
+  "Before outputting JSON, internally audit every candidate against ALL explicit and implicit constraints. Return ONLY a single valid JSON object (no markdown, no code fences):",
+  '{"vibe_summary":string,"filters":{"year_min":number|null,"year_max":number|null,"max_runtime":number|null,"language":string|null,"genres":string[],"excluded_genres":string[],"family_friendly":boolean,"max_certification":"G"|"PG"|"PG-13"|null,"min_rating":number,"hidden_gem":boolean},"candidates":[{"title":string,"year":number,"why":string}]}',
   "Rules:",
-  "- vibe_summary: Write a natural, human sentence-case summary (<= 14 words), e.g. 'Classic 1980s comedies packed with iconic laughs and nostalgia.' NEVER echo raw ALL-CAPS user input, stuff keywords like 'film recommender', or use boilerplate like 'Hand-picked ... picks'.",
-  "- filters.year_min / year_max: Exact 4-digit inclusive bounds whenever the user implies any decade or era. Treat '60'/'60s'/'1960s'/'sixties' as 1960-1969, '70'/'70s'/'1970s'/'seventies' as 1970-1979, '80'/'80s'/'80\\'s'/'1980s'/'eighties' as 1980-1989, '90'/'90s'/'90\\'s'/'1990s'/'nineties' as 1990-1999, '00'/'2000s' as 2000-2009, '10'/'2010s' as 2010-2019, '20'/'2020s' as 2020-2029. Otherwise null.",
-  "- filters.max_runtime: Runtime cap in whole minutes whenever the user mentions available time, a runtime limit, or wanting a short/quick movie (e.g. 'about 90 minutes' -> 95, 'under 90 minutes' -> 90, 'under 2 hours' -> 120). Otherwise null.",
-  "- filters.genres: Canonical TMDB genre names matching the prompt (e.g. ['Comedy'] or ['Thriller', 'Crime']).",
-  "- filters.min_rating: Number between 6.0 and 8.0 (default 6.8).",
-  "- filters.hidden_gem: true only if user asks for underrated, obscure, indie, or hidden gem films.",
-  `- candidates: ALWAYS return exactly ${REQUIRED_CANDIDATE_COUNT} real, distinct theatrical feature films from DIFFERENT franchises (never two entries from the same series/sequel). Unless the user explicitly asks for animation, anime, or cartoons, return LIVE-ACTION feature films ONLY (never animated movies). Use exact canonical official release titles paired with verified release years so entities resolve cleanly. Every film MUST strictly satisfy filters — especially when max_runtime is set, ALL ${REQUIRED_CANDIDATE_COUNT} candidates MUST be real feature films with actual theatrical runtime <= max_runtime minutes (never suggest 105-130 minute films for a 90-minute cap).`,
-  "- For each candidate's `why` field (Information Gain & Anti-Boilerplate): Write 25 to 35 words max (2 punchy sentences) referencing concrete film-specific traits (tone, pacing, narrative hook, directorial style, or era feel). Use natural film-lover vocabulary, zero generic template filler, zero spoilers, never mention the user's prompt verbatim, and match the film's true tone.",
+  "- vibe_summary: Natural sentence-case summary (<= 14 words). Never echo ALL-CAPS input, stuff 'film recommender', or use boilerplate.",
+  "- filters.year_min / year_max: Exact 4-digit inclusive bounds for any decade ('80'/'80s'/'eighties'->1980-1989, '90'/'90s'->1990-1999, etc.). Otherwise null.",
+  "- filters.max_runtime: Cap in minutes if time/short movie mentioned ('about 90 min'->95, 'under 90 min'->90, 'under 2 hours'->120). Otherwise null.",
+  "- filters.language: ISO 639-1 code if requested (e.g. 'ko' Korean, 'hi' Hindi, 'ja' Japanese, 'fr' French, 'es' Spanish, 'en' English, or 'non-en' foreign). Never substitute English remakes for foreign originals. Otherwise null.",
+  "- filters.genres & excluded_genres: Primary TMDB genres matching the prompt (surface jokes in a thriller != Comedy). Put negative constraints ('no gore'/'no horror'->'Horror', 'no romance'->'Romance') in excluded_genres.",
+  "- filters.family_friendly & max_certification: Respect youngest viewer (kids->'PG', parents/family/mixed-age->'PG-13', G/PG/PG-13/U/UA). Exclude graphic violence, sex, or heavy profanity; never assume animation is kid-friendly.",
+  `- candidates: Exactly ${REQUIRED_CANDIDATE_COUNT} real theatrical films from DIFFERENT franchises. For 'Movies like [X]', match [X]'s core tone/theme/hook and EXCLUDE [X], sequels, and remakes. Unless animation/anime/cartoons are requested, return LIVE-ACTION only. Pair exact official titles with verified release years and respect max_runtime.`,
+  "- why: 25 to 35 words max (2 punchy sentences) citing specific tone, pacing, or narrative hook. ZERO spoilers (never reveal twists, endings, or villains), zero filler.",
 ].join("\n");
 
 const GENRE_KEYWORDS: Array<[RegExp, string]> = [
@@ -110,7 +111,7 @@ const GENRE_KEYWORDS: Array<[RegExp, string]> = [
   [/\b(romance|romantic|love story|date night|rom-?com)\b/i, "Romance"],
   [/\b(drama|dramas|emotional|tearjerker|melancholy|grief|coming of age)\b/i, "Drama"],
   [/\b(animation|animated|anime|cartoon|cartoons|pixar|ghibli|stop-?motion|dreamworks)\b/i, "Animation"],
-  [/\b(family|kids|all ages)\b/i, "Family"],
+  [/\b(family|all ages)\b/i, "Family"],
   [/\b(fantasy|magical|mythical)\b/i, "Fantasy"],
   [/\b(adventure|quest|expedition|survival)\b/i, "Adventure"],
   [/\b(war|ww2|wwii|military|battlefield)\b/i, "War"],
@@ -281,17 +282,117 @@ export function extractHardPromptConstraints(prompt: string): StrictDiscoveryFil
     }
   }
 
+const NEGATIVE_GENRE_PATTERNS: Array<[RegExp, string]> = [
+  [/\b(?:no|without|not|avoid|zero|skip)\s+(?:any\s+)?(?:blood(?:y)?|gore|gory|horror|scary|slasher|jumpscares?)\b/gi, "Horror"],
+  [/\b(?:no|without|not|avoid|zero|skip)\s+(?:any\s+)?(?:romance|romantic|love\s+story|love\s+stories)\b/gi, "Romance"],
+  [/\b(?:no|without|not|avoid|zero|skip)\s+(?:any\s+)?(?:comedy|comedies|funny|slapstick)\b/gi, "Comedy"],
+  [/\b(?:no|without|not|avoid|zero|skip)\s+(?:any\s+)?action\b/gi, "Action"],
+  [/\b(?:no|without|not|avoid|zero|skip)\s+(?:any\s+)?(?:sci-?fi|science\s+fiction)\b/gi, "Science Fiction"],
+  [/\b(?:no|without|not|avoid|zero|skip)\s+(?:any\s+)?(?:animation|animated|anime|cartoon|cartoons)\b/gi, "Animation"],
+];
+
+const LANGUAGE_PATTERNS: Array<[RegExp, string]> = [
+  [/\b(hindi|bollywood)\b/i, "hi"],
+  [/\b(korean|k-?movie|k-?cinema|south\s+korean)\b/i, "ko"],
+  [/\b(japanese|j-?horror)\b/i, "ja"],
+  [/\b(french)\b/i, "fr"],
+  [/\b(spanish|latin\s+american)\b/i, "es"],
+  [/\b(tamil|kollywood)\b/i, "ta"],
+  [/\b(telugu|tollywood)\b/i, "te"],
+  [/\b(malayalam|mollywood)\b/i, "ml"],
+  [/\b(italian)\b/i, "it"],
+  [/\b(german)\b/i, "de"],
+  [/\b(chinese|mandarin|cantonese)\b/i, "zh"],
+  [/\b(english[- ]only|in\s+english|english\s+language)\b/i, "en"],
+  [/\b(non-?english|foreign\s+language|foreign\s+film|foreign\s+movie|subtitled|international\s+cinema)\b/i, "non-en"],
+];
+
+const GENERIC_SEED_STOPWORDS = new Set([
+  "this",
+  "that",
+  "it",
+  "those",
+  "these",
+  "them",
+  "one",
+  "something",
+  "anything",
+]);
+
+function extractNegativeGenresAndCleanPrompt(prompt: string): {
+  excludedGenres: string[];
+  positivePrompt: string;
+} {
+  const excludedGenres: string[] = [];
+  let positivePrompt = prompt;
+
+  for (const [pattern, genreName] of NEGATIVE_GENRE_PATTERNS) {
+    if (pattern.test(positivePrompt)) {
+      if (!excludedGenres.includes(genreName)) {
+        excludedGenres.push(genreName);
+      }
+      positivePrompt = positivePrompt.replace(pattern, " ");
+    }
+    pattern.lastIndex = 0;
+  }
+
+  return { excludedGenres, positivePrompt };
+}
+
+function extractSeedTitle(prompt: string): string | null {
+  const match = prompt.match(
+    /\b(?:movies?|films?|something|thrillers?|comedies|dramas?|mysteries|horror)\s+(?:like|similar\s+to)\s+["']?([a-z0-9][a-z0-9\s:'&\-]{1,48}?)(?:["']|\s+(?:with|without|but|from|under|in|on|that|for|no)\b|[.,?!]|$)/i
+  );
+  if (!match) return null;
+  const candidate = match[1].replace(/\s+/g, " ").trim();
+  if (candidate.length < 2 || GENERIC_SEED_STOPWORDS.has(candidate.toLowerCase())) {
+    return null;
+  }
+  return candidate;
+}
+
+  const { excludedGenres, positivePrompt } = extractNegativeGenresAndCleanPrompt(prompt);
+
   const genres: string[] = [];
   for (const [re, genreName] of GENRE_KEYWORDS) {
-    if (re.test(prompt) && !genres.includes(genreName)) {
+    if (re.test(positivePrompt) && !genres.includes(genreName) && !excludedGenres.includes(genreName)) {
       genres.push(genreName);
     }
   }
 
+  let language: string | null = null;
+  for (const [re, code] of LANGUAGE_PATTERNS) {
+    if (re.test(prompt)) {
+      language = code;
+      break;
+    }
+  }
+
+  let familyFriendly = false;
+  let maxCertification: "G" | "PG" | "PG-13" | null = null;
+
+  if (
+    /\b(kids|children|child|8-?year-?old|7-?year-?old|6-?year-?old|under\s+10|g-?rated|pg\s+only|u\s+rated|family-?friendly\s+for\s+kids)\b/i.test(
+      prompt
+    )
+  ) {
+    familyFriendly = true;
+    maxCertification = /\bg-?rated\b/i.test(prompt) ? "G" : "PG";
+  } else if (
+    /\b(with\s+(?:my\s+)?parents|with\s+(?:the\s+)?family|family\s+night|family-?friendly|mixed[- ]age|all\s+ages|pg-?13|ua\s+rated|clean\s+movie|no\s+nudity|no\s+sex|safe\s+for\s+parents)\b/i.test(
+      prompt
+    )
+  ) {
+    familyFriendly = true;
+    maxCertification = "PG-13";
+  }
+
+  const seedTitle = extractSeedTitle(prompt);
+
   const hiddenGem = /\b(hidden gem|underrated|obscure|under the radar|indie|lesser-?known)\b/i.test(
     prompt
   );
-  const wantsAnimation = genres.includes("Animation");
+  const wantsAnimation = genres.includes("Animation") && !excludedGenres.includes("Animation");
 
   return {
     year_min: yearMin,
@@ -302,6 +403,11 @@ export function extractHardPromptConstraints(prompt: string): StrictDiscoveryFil
     max_runtime: maxRuntime,
     min_runtime: minRuntime,
     exclude_animation: !wantsAnimation,
+    language,
+    excluded_genres: excludedGenres,
+    family_friendly: familyFriendly,
+    max_certification: maxCertification,
+    seed_title: seedTitle,
   };
 }
 
@@ -448,6 +554,25 @@ export function validateStructuredAiResponse(
       ? Math.round(f.min_runtime)
       : null;
 
+  const language =
+    typeof f.language === "string" &&
+    (/^[a-z]{2}$/i.test(f.language.trim()) || f.language.trim().toLowerCase() === "non-en")
+      ? f.language.trim().toLowerCase()
+      : null;
+
+  const excludedGenres = Array.isArray(f.excluded_genres)
+    ? f.excluded_genres
+        .filter((g): g is string => typeof g === "string" && g.trim().length > 0)
+        .map((g) => g.trim())
+    : [];
+
+  const familyFriendly = typeof f.family_friendly === "boolean" ? f.family_friendly : false;
+
+  const rawCert =
+    typeof f.max_certification === "string" ? f.max_certification.trim().toUpperCase() : "";
+  const maxCertification: "G" | "PG" | "PG-13" | null =
+    rawCert === "G" || rawCert === "PG" || rawCert === "PG-13" ? rawCert : null;
+
   if (!Array.isArray(obj.candidates) || obj.candidates.length === 0) {
     return { ok: false, error: "candidates must be a non-empty array" };
   }
@@ -490,23 +615,75 @@ export function validateStructuredAiResponse(
         hidden_gem: hiddenGem,
         max_runtime: maxRuntime,
         min_runtime: minRuntime,
+        language,
+        excluded_genres: excludedGenres,
+        family_friendly: familyFriendly,
+        max_certification: maxCertification,
       },
       candidates,
     },
   };
 }
 
+const ADULT_CERTIFICATIONS = new Set([
+  "R",
+  "NC-17",
+  "18",
+  "18A",
+  "A",
+  "TV-MA",
+  "X",
+  "MA15+",
+  "16",
+]);
+
+const TEEN_OR_HIGHER_CERTIFICATIONS = new Set([
+  "PG-13",
+  "12A",
+  "12",
+  "15",
+  "UA",
+  "U/A",
+  "M",
+  "14A",
+]);
+
+function normalizeTitleKey(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
 /**
  * Hard post-verification gate: asserts that a TMDB-resolved movie strictly
- * honors `[year_min, year_max]` (when specified), matches at least one
- * requested genre (when specified), and satisfies `max_runtime`/`min_runtime`
- * (when specified and `checkRuntime !== false`).
+ * honors `[year_min, year_max]`, genre constraints, negative exclusions,
+ * language, seed exclusion, runtime limits, and age certifications.
  */
 export function verifyMovieAgainstFilters(
   movie: MovieRecord,
   filters: StrictDiscoveryFilters,
-  options?: { checkRuntime?: boolean }
+  options?: { checkRuntime?: boolean; checkDetails?: boolean }
 ): { ok: true } | { ok: false; reason: string } {
+  const shouldCheckDetails =
+    options?.checkDetails !== undefined
+      ? options.checkDetails
+      : options?.checkRuntime !== false;
+
+  if (filters.seed_title) {
+    const seedNorm = normalizeTitleKey(filters.seed_title);
+    const titleNorm = normalizeTitleKey(movie.title);
+    if (
+      seedNorm.length >= 2 &&
+      (titleNorm === seedNorm || titleNorm.startsWith(`${seedNorm} `))
+    ) {
+      return {
+        ok: false,
+        reason: `seed movie or sequel "${movie.title}" excluded for "like ${filters.seed_title}"`,
+      };
+    }
+  }
+
   if (
     filters.exclude_animation === true &&
     (movie.genreIds.includes(16) ||
@@ -516,6 +693,39 @@ export function verifyMovieAgainstFilters(
       ok: false,
       reason: "animated film excluded (live-action requested)",
     };
+  }
+
+  if (filters.excluded_genres && filters.excluded_genres.length > 0) {
+    const excludedIds = filters.excluded_genres
+      .map(resolveGenreNameToTmdbId)
+      .filter((id): id is number => id !== null);
+    const excludedLower = new Set(
+      filters.excluded_genres.map((g) => g.toLowerCase())
+    );
+    const hitId = excludedIds.some((id) => movie.genreIds.includes(id));
+    const hitName = movie.genres.some((g) => excludedLower.has(g.toLowerCase()));
+    if (hitId || hitName) {
+      return {
+        ok: false,
+        reason: `excluded genre matched in [${movie.genres.join(", ")}]`,
+      };
+    }
+  }
+
+  if (filters.language) {
+    const movieLang = movie.language.toLowerCase();
+    if (filters.language === "non-en" && movieLang === "en") {
+      return {
+        ok: false,
+        reason: "English film excluded (non-English requested)",
+      };
+    }
+    if (filters.language !== "non-en" && movieLang !== filters.language) {
+      return {
+        ok: false,
+        reason: `language "${movieLang}" != required "${filters.language}"`,
+      };
+    }
   }
 
   if (filters.year_min !== null && movie.releaseYear < filters.year_min) {
@@ -552,7 +762,58 @@ export function verifyMovieAgainstFilters(
     }
   }
 
-  if (options?.checkRuntime !== false) {
+  if (shouldCheckDetails) {
+    // Age Barrier & Group Viewing check
+    const cert = movie.certification?.trim().toUpperCase() ?? null;
+    if (filters.max_certification === "G") {
+      if (
+        cert &&
+        (ADULT_CERTIFICATIONS.has(cert) ||
+          TEEN_OR_HIGHER_CERTIFICATIONS.has(cert) ||
+          cert === "PG")
+      ) {
+        return {
+          ok: false,
+          reason: `certification "${cert}" exceeds G limit`,
+        };
+      }
+      if (
+        movie.genreIds.includes(27) &&
+        !filters.genres.some((g) => g.toLowerCase() === "horror")
+      ) {
+        return {
+          ok: false,
+          reason: "horror genre excluded for G audience",
+        };
+      }
+    } else if (filters.max_certification === "PG") {
+      if (
+        cert &&
+        (ADULT_CERTIFICATIONS.has(cert) || TEEN_OR_HIGHER_CERTIFICATIONS.has(cert))
+      ) {
+        return {
+          ok: false,
+          reason: `certification "${cert}" exceeds PG kid-friendly limit`,
+        };
+      }
+      if (
+        movie.genreIds.includes(27) &&
+        !filters.genres.some((g) => g.toLowerCase() === "horror")
+      ) {
+        return {
+          ok: false,
+          reason: "horror genre excluded for PG kid-friendly audience",
+        };
+      }
+    } else if (filters.max_certification === "PG-13" || filters.family_friendly === true) {
+      if (cert && ADULT_CERTIFICATIONS.has(cert)) {
+        return {
+          ok: false,
+          reason: `certification "${cert}" exceeds PG-13 / family-safe limit`,
+        };
+      }
+    }
+
     if (typeof filters.max_runtime === "number" && filters.max_runtime > 0) {
       if (movie.runtime === null) {
         return {
@@ -833,15 +1094,28 @@ export async function runDeterministicAiPipeline(
     };
   }
 
-  // Merge strict filters: explicit user prompt decade/year/runtime bounds always take precedence
+  // Merge strict filters: explicit user prompt constraints always take precedence
   const excludeAnimation = promptHardConstraints.exclude_animation ?? true;
+  const mergedExcludedGenres = Array.from(
+    new Set([
+      ...(promptHardConstraints.excluded_genres ?? []),
+      ...(llmPayload.filters.excluded_genres ?? []),
+    ])
+  );
+  const excludedLower = new Set(mergedExcludedGenres.map((g) => g.toLowerCase()));
+
   const mergedGenres =
     llmPayload.filters.genres.length > 0
       ? llmPayload.filters.genres
       : promptHardConstraints.genres;
-  const filteredGenres = excludeAnimation
-    ? mergedGenres.filter((g) => resolveGenreNameToTmdbId(g) !== 16)
-    : mergedGenres;
+  const filteredGenres = mergedGenres.filter((g) => {
+    if (excludeAnimation && resolveGenreNameToTmdbId(g) === 16) return false;
+    if (excludedLower.has(g.toLowerCase())) return false;
+    return true;
+  });
+
+  const effectiveCertification: "G" | "PG" | "PG-13" | null =
+    promptHardConstraints.max_certification ?? llmPayload.filters.max_certification ?? null;
 
   const effectiveFilters: StrictDiscoveryFilters = {
     year_min: promptHardConstraints.year_min ?? llmPayload.filters.year_min,
@@ -855,19 +1129,28 @@ export async function runDeterministicAiPipeline(
     min_runtime:
       promptHardConstraints.min_runtime ?? llmPayload.filters.min_runtime ?? null,
     exclude_animation: excludeAnimation,
+    language: promptHardConstraints.language ?? llmPayload.filters.language ?? null,
+    excluded_genres: mergedExcludedGenres,
+    family_friendly:
+      Boolean(promptHardConstraints.family_friendly) ||
+      Boolean(llmPayload.filters.family_friendly),
+    max_certification: effectiveCertification,
+    seed_title: promptHardConstraints.seed_title ?? null,
   };
 
-  const needsRuntimeCheck =
+  const needsDetailHydration =
     (typeof effectiveFilters.max_runtime === "number" && effectiveFilters.max_runtime > 0) ||
-    (typeof effectiveFilters.min_runtime === "number" && effectiveFilters.min_runtime > 0);
+    (typeof effectiveFilters.min_runtime === "number" && effectiveFilters.min_runtime > 0) ||
+    Boolean(effectiveFilters.family_friendly) ||
+    Boolean(effectiveFilters.max_certification);
 
   // Track which movies have already had full TMDB detail enrichment so we don't enrich twice
   const hydratedIds = new Set<number>();
 
-  async function hydrateBatchForRuntime(
+  async function hydrateBatchForDetails(
     items: Array<{ movie: MovieRecord; why: string; candidateTitle?: string; candidateYear?: number }>
   ): Promise<Array<{ movie: MovieRecord; why: string; candidateTitle?: string; candidateYear?: number }>> {
-    if (!needsRuntimeCheck || items.length === 0) return items;
+    if (!needsDetailHydration || items.length === 0) return items;
     const asRecommended: RecommendedMovie[] = items.map((entry) => ({
       ...entry.movie,
       role: "alternative",
@@ -888,7 +1171,7 @@ export async function runDeterministicAiPipeline(
     } catch (err) {
       logStructuredError({
         requestId,
-        stage: "tmdb_runtime_hydration",
+        stage: "tmdb_detail_hydration",
         statusCode: 502,
         level: "warn",
         errorMessage: err instanceof Error ? err.message : String(err),
@@ -939,9 +1222,9 @@ export async function runDeterministicAiPipeline(
     if (!movie) continue;
     if (seenIds.has(movie.id)) continue;
 
-    // Pre-check year & genre BEFORE spending detail calls on hydration
+    // Pre-check structural constraints BEFORE spending detail calls on hydration
     const preCheck = verifyMovieAgainstFilters(movie, effectiveFilters, {
-      checkRuntime: false,
+      checkDetails: false,
     });
     if (!preCheck.ok) {
       logStructuredError({
@@ -968,7 +1251,7 @@ export async function runDeterministicAiPipeline(
     });
   }
 
-  const hydratedCandidates = await hydrateBatchForRuntime(yearGenrePassingCandidates);
+  const hydratedCandidates = await hydrateBatchForDetails(yearGenrePassingCandidates);
 
   for (const entry of hydratedCandidates) {
     if (verified.length >= 3) break;
@@ -977,7 +1260,7 @@ export async function runDeterministicAiPipeline(
     if (hasFranchiseCollision(movie, verified)) continue;
 
     const fullCheck = verifyMovieAgainstFilters(movie, effectiveFilters, {
-      checkRuntime: true,
+      checkDetails: true,
     });
     if (!fullCheck.ok) {
       logStructuredError({
@@ -1002,47 +1285,54 @@ export async function runDeterministicAiPipeline(
 
   const verifiedFromAiCount = verified.length;
 
+  async function runDiscoverWithFilters(
+    discoverFilters: StrictDiscoveryFilters
+  ): Promise<void> {
+    const discovered = await discoverFallback(discoverFilters, {
+      excludeIds: Array.from(seenIds),
+      page: 1,
+      requestId,
+    });
+
+    const backfillCandidates: Array<{ movie: MovieRecord; why: string }> = [];
+    for (const movie of discovered) {
+      if (seenIds.has(movie.id)) continue;
+      const preCheck = verifyMovieAgainstFilters(movie, discoverFilters, {
+        checkDetails: false,
+      });
+      if (!preCheck.ok) continue;
+
+      const pitch = trimOverviewToPitch(movie.overview);
+      if (!pitch) continue;
+
+      backfillCandidates.push({ movie, why: pitch });
+      if (backfillCandidates.length >= 8) break;
+    }
+
+    const hydratedBackfill = await hydrateBatchForDetails(backfillCandidates);
+
+    for (const entry of hydratedBackfill) {
+      if (verified.length >= 3) break;
+      const { movie, why } = entry;
+      if (seenIds.has(movie.id)) continue;
+      if (hasFranchiseCollision(movie, verified)) continue;
+
+      const fullCheck = verifyMovieAgainstFilters(movie, discoverFilters, {
+        checkDetails: true,
+      });
+      if (!fullCheck.ok) continue;
+
+      seenIds.add(movie.id);
+      verified.push({ movie, why });
+    }
+  }
+
   // Deterministic `/discover/movie` backfill ONLY if < 3 of the LLM candidates survived
   let discoveryFailed = false;
+  let relaxationNotice: string | null = null;
   if (verified.length < 3) {
     try {
-      const discovered = await discoverFallback(effectiveFilters, {
-        excludeIds: Array.from(seenIds),
-        page: 1,
-        requestId,
-      });
-
-      const backfillCandidates: Array<{ movie: MovieRecord; why: string }> = [];
-      for (const movie of discovered) {
-        if (seenIds.has(movie.id)) continue;
-        const preCheck = verifyMovieAgainstFilters(movie, effectiveFilters, {
-          checkRuntime: false,
-        });
-        if (!preCheck.ok) continue;
-
-        const pitch = trimOverviewToPitch(movie.overview);
-        if (!pitch) continue;
-
-        backfillCandidates.push({ movie, why: pitch });
-        if (backfillCandidates.length >= 8) break;
-      }
-
-      const hydratedBackfill = await hydrateBatchForRuntime(backfillCandidates);
-
-      for (const entry of hydratedBackfill) {
-        if (verified.length >= 3) break;
-        const { movie, why } = entry;
-        if (seenIds.has(movie.id)) continue;
-        if (hasFranchiseCollision(movie, verified)) continue;
-
-        const fullCheck = verifyMovieAgainstFilters(movie, effectiveFilters, {
-          checkRuntime: true,
-        });
-        if (!fullCheck.ok) continue;
-
-        seenIds.add(movie.id);
-        verified.push({ movie, why });
-      }
+      await runDiscoverWithFilters(effectiveFilters);
     } catch (err) {
       discoveryFailed = true;
       const msg = err instanceof Error ? err.message : String(err);
@@ -1062,6 +1352,49 @@ export async function runDeterministicAiPipeline(
         errorMessage: msg,
         meta: { filters: effectiveFilters },
       });
+    }
+  }
+
+  // Dead-end self-correction: if 0 verified movies exist (and TMDB didn't hard-error),
+  // perform one controlled relaxation while NEVER relaxing age safety, excluded_genres, or seed_title.
+  if (verified.length === 0 && !discoveryFailed) {
+    const relaxedFilters: StrictDiscoveryFilters = {
+      ...effectiveFilters,
+      min_rating: 5.5,
+      hidden_gem: false,
+    };
+    const relaxedParts: string[] = [];
+
+    if (
+      typeof effectiveFilters.max_runtime === "number" &&
+      effectiveFilters.max_runtime > 0
+    ) {
+      relaxedFilters.max_runtime = Math.min(240, effectiveFilters.max_runtime + 20);
+      relaxedParts.push(`runtime cap widened to ${relaxedFilters.max_runtime}m`);
+    } else if (
+      effectiveFilters.year_min !== null ||
+      effectiveFilters.year_max !== null
+    ) {
+      relaxedFilters.year_min =
+        effectiveFilters.year_min !== null
+          ? Math.max(1950, effectiveFilters.year_min - 10)
+          : null;
+      relaxedFilters.year_max =
+        effectiveFilters.year_max !== null
+          ? Math.min(2030, effectiveFilters.year_max + 10)
+          : null;
+      relaxedParts.push("release window widened");
+    } else {
+      relaxedParts.push("rating floor eased");
+    }
+
+    try {
+      await runDiscoverWithFilters(relaxedFilters);
+      if (verified.length > 0) {
+        relaxationNotice = `No film matched every strict rule together (${relaxedParts.join(", ")}), so these are the closest safe matches.`;
+      }
+    } catch {
+      // Fall through to structured error if relaxed query also fails
     }
   }
 
@@ -1117,6 +1450,7 @@ export async function runDeterministicAiPipeline(
     source: "ai+tmdb",
     verifiedFromAiCount,
     backfilledCount,
+    relaxation_notice: relaxationNotice,
   };
 
   if (canUseCache) {

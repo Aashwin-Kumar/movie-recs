@@ -117,6 +117,7 @@ export async function POST(req: Request) {
       source: result.source,
       verifiedFromAiCount: result.verifiedFromAiCount,
       backfilledCount: result.backfilledCount,
+      relaxation_notice: result.relaxation_notice,
     },
     {
       status: 200,

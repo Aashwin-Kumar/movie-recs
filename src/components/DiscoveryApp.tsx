@@ -1048,18 +1048,21 @@ export function DiscoveryApp({
         vibe_summary?: string;
         summary?: string;
         recommendations?: RecommendedMovie[];
+        relaxation_notice?: string | null;
         error?: string;
       } | null;
 
       if (!res.ok || !data?.recommendations || data.recommendations.length === 0) {
         setResults([]);
         setAiVibeSummary(null);
+        setRelaxationNotice(null);
         setAiVibeApiError(data?.error || AI_PIPELINE_ERROR_MESSAGE);
         return;
       }
 
       setResults(data.recommendations);
       setAiVibeSummary(data.vibe_summary ?? data.summary ?? null);
+      setRelaxationNotice(data.relaxation_notice ?? null);
       setAiVibeApiError(null);
       aiShownIdsRef.current = Array.from(
         new Set([...aiShownIdsRef.current, ...data.recommendations.map((m) => m.id)])

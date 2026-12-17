@@ -1393,6 +1393,11 @@ export interface StrictDiscoveryFilters {
   max_runtime?: number | null;
   min_runtime?: number | null;
   exclude_animation?: boolean;
+  language?: string | null;
+  excluded_genres?: string[];
+  family_friendly?: boolean;
+  max_certification?: "G" | "PG" | "PG-13" | null;
+  seed_title?: string | null;
 }
 
 const GENRE_ALIAS_TO_ID: Record<string, number> = {
@@ -1547,18 +1552,48 @@ export async function discoverMoviesByStrictFilters(
   if (genreIds.length > 0) {
     params.with_genres = genreIds.join("|");
   }
+
+  const withoutGenreIds = new Set<number>();
   if (filters.exclude_animation === true && !genreIds.includes(16)) {
-    params.without_genres = "16";
+    withoutGenreIds.add(16);
+  }
+  for (const excludedName of filters.excluded_genres ?? []) {
+    const excludedId = resolveGenreNameToTmdbId(excludedName);
+    if (excludedId !== null && !genreIds.includes(excludedId)) {
+      withoutGenreIds.add(excludedId);
+    }
+  }
+  if (
+    (filters.max_certification === "G" || filters.max_certification === "PG") &&
+    !genreIds.includes(27)
+  ) {
+    withoutGenreIds.add(27);
+  }
+  if (withoutGenreIds.size > 0) {
+    params.without_genres = Array.from(withoutGenreIds).join(",");
+  }
+
+  const hasNonEnglishSpecificLanguage =
+    Boolean(filters.language) &&
+    filters.language !== "en" &&
+    filters.language !== "non-en";
+  if (filters.language && filters.language !== "non-en") {
+    params.with_original_language = filters.language;
+  }
+
+  if (filters.max_certification) {
+    params.certification_country = "US";
+    params["certification.lte"] = filters.max_certification;
   }
 
   const minRating = Math.max(5.0, Math.min(8.5, filters.min_rating || 6.5));
   params["vote_average.gte"] = minRating.toFixed(1);
 
   if (filters.hidden_gem) {
-    params["vote_count.gte"] = "80";
+    params["vote_count.gte"] = hasNonEnglishSpecificLanguage ? "20" : "80";
     params["vote_count.lte"] = "2500";
   } else {
-    params["vote_count.gte"] = "250";
+    params["vote_count.gte"] = hasNonEnglishSpecificLanguage ? "40" : "250";
   }
 
   if (typeof filters.max_runtime === "number" && filters.max_runtime > 0) {
@@ -1581,5 +1616,9 @@ export async function discoverMoviesByStrictFilters(
   const excludeSet = new Set(options?.excludeIds ?? []);
   return (data.results ?? [])
     .map((raw) => mapTmdbMovie(raw, "discover"))
-    .filter((m): m is MovieRecord => m !== null && !excludeSet.has(m.id));
+    .filter((m): m is MovieRecord => {
+      if (m === null || excludeSet.has(m.id)) return false;
+      if (filters.language === "non-en" && m.language === "en") return false;
+      return true;
+    });
 }

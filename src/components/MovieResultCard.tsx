@@ -183,6 +183,11 @@ export function MovieResultCard({
                   <span className="rounded-lg border-2 border-[#111111] bg-[#FAFBF7] px-2.5 py-0.5">
                     {languageLabel}
                   </span>
+                  {movie.certification && (
+                    <span className="rounded-lg border-2 border-[#111111] bg-[#FAFBF7] px-2.5 py-0.5">
+                      {movie.certification}
+                    </span>
+                  )}
                   {movie.genres.slice(0, 3).map((g) => (
                     <span
                       key={g}
@@ -359,6 +364,7 @@ export function MovieResultCard({
                 <span className="text-[#111111]">{movie.releaseYear}</span>
                 {runtimeLabel && <span>· {runtimeLabel}</span>}
                 <span>· {languageLabel}</span>
+                {movie.certification && <span>· {movie.certification}</span>}
               </div>
               <div className="mt-1 flex flex-wrap gap-1">
                 {movie.genres.slice(0, 3).map((g) => (

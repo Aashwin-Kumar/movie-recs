@@ -475,3 +475,221 @@ test("Runtime Hydration & Post-Verification Gate: rejects 106m/129m/116m 90s thr
     }
   }
 });
+
+test("Audit Rule 1: 'Movies like Inception' extracts seed_title and excludes Inception and sequels", () => {
+  const filters = extractHardPromptConstraints("Movies like Inception with a clever twist");
+  assert.equal(filters.seed_title, "Inception");
+
+  const inception = makeMovie({
+    id: 27205,
+    title: "Inception",
+    releaseYear: 2010,
+    genres: ["Action", "Science Fiction"],
+    genreIds: [28, 878],
+  });
+  const shutterIsland = makeMovie({
+    id: 11324,
+    title: "Shutter Island",
+    releaseYear: 2010,
+    genres: ["Drama", "Thriller", "Mystery"],
+    genreIds: [18, 53, 9648],
+  });
+
+  assert.equal(verifyMovieAgainstFilters(inception, filters).ok, false);
+  assert.equal(verifyMovieAgainstFilters(shutterIsland, filters).ok, true);
+});
+
+test("Audit Rule 2: Age Barrier enforces PG for kids (blocks R/PG-13/animated R) and PG-13 for parents", () => {
+  const kidsFilters = extractHardPromptConstraints("fun movie to watch with kids");
+  assert.equal(kidsFilters.family_friendly, true);
+  assert.equal(kidsFilters.max_certification, "PG");
+
+  const sausageParty = makeMovie({
+    id: 223702,
+    title: "Sausage Party",
+    releaseYear: 2016,
+    genres: ["Animation", "Comedy"],
+    genreIds: [16, 35],
+    certification: "R",
+  });
+  const spiderVerse = makeMovie({
+    id: 324857,
+    title: "Spider-Man: Into the Spider-Verse",
+    releaseYear: 2018,
+    genres: ["Animation", "Action", "Adventure"],
+    genreIds: [16, 28, 12],
+    certification: "PG",
+  });
+
+  // Animated R film is rejected even if animation were allowed
+  assert.equal(
+    verifyMovieAgainstFilters(sausageParty, { ...kidsFilters, exclude_animation: false }).ok,
+    false
+  );
+  assert.equal(
+    verifyMovieAgainstFilters(spiderVerse, { ...kidsFilters, exclude_animation: false }).ok,
+    true
+  );
+
+  const parentFilters = extractHardPromptConstraints("thriller to watch with parents");
+  assert.equal(parentFilters.family_friendly, true);
+  assert.equal(parentFilters.max_certification, "PG-13");
+
+  const rRatedThriller = makeMovie({
+    id: 807,
+    title: "Se7en",
+    releaseYear: 1995,
+    genres: ["Crime", "Thriller"],
+    genreIds: [80, 53],
+    certification: "R",
+  });
+  const pg13Thriller = makeMovie({
+    id: 1949,
+    title: "Zodiac",
+    releaseYear: 2007,
+    genres: ["Crime", "Mystery", "Thriller"],
+    genreIds: [80, 9648, 53],
+    certification: "PG-13",
+  });
+
+  assert.equal(verifyMovieAgainstFilters(rRatedThriller, parentFilters).ok, false);
+  assert.equal(verifyMovieAgainstFilters(pg13Thriller, parentFilters).ok, true);
+});
+
+test("Audit Rule 3: Negative constraints exclude Horror/Romance without polluting positive genres", () => {
+  const filters = extractHardPromptConstraints("tense thriller with no romance and no gore");
+  assert.deepEqual(filters.genres, ["Thriller"]);
+  assert.ok(filters.excluded_genres?.includes("Romance"));
+  assert.ok(filters.excluded_genres?.includes("Horror"));
+
+  const thrillerRomance = makeMovie({
+    id: 1001,
+    title: "Mr. & Mrs. Smith",
+    releaseYear: 2005,
+    genres: ["Action", "Comedy", "Romance", "Thriller"],
+    genreIds: [28, 35, 10749, 53],
+  });
+  const thrillerHorror = makeMovie({
+    id: 1002,
+    title: "Saw",
+    releaseYear: 2004,
+    genres: ["Horror", "Mystery", "Thriller"],
+    genreIds: [27, 9648, 53],
+  });
+  const pureThriller = makeMovie({
+    id: 1003,
+    title: "Michael Clayton",
+    releaseYear: 2007,
+    genres: ["Drama", "Thriller"],
+    genreIds: [18, 53],
+  });
+
+  assert.equal(verifyMovieAgainstFilters(thrillerRomance, filters).ok, false);
+  assert.equal(verifyMovieAgainstFilters(thrillerHorror, filters).ok, false);
+  assert.equal(verifyMovieAgainstFilters(pureThriller, filters).ok, true);
+});
+
+test("Audit Rule 4: Language constraint enforces 'ko' for Korean and rejects English remakes", () => {
+  const filters = extractHardPromptConstraints("Korean revenge thriller from the 2000s");
+  assert.equal(filters.language, "ko");
+  assert.equal(filters.year_min, 2000);
+  assert.equal(filters.year_max, 2009);
+
+  const oldboyKorean = makeMovie({
+    id: 670,
+    title: "Oldboy",
+    releaseYear: 2003,
+    language: "ko",
+    genres: ["Drama", "Thriller", "Mystery", "Action"],
+    genreIds: [18, 53, 9648, 28],
+  });
+  const oldboyEnglishRemake = makeMovie({
+    id: 87516,
+    title: "Oldboy",
+    releaseYear: 2013,
+    language: "en",
+    genres: ["Drama", "Thriller", "Mystery", "Action"],
+    genreIds: [18, 53, 9648, 28],
+  });
+
+  assert.equal(verifyMovieAgainstFilters(oldboyKorean, filters).ok, true);
+  assert.equal(verifyMovieAgainstFilters(oldboyEnglishRemake, filters).ok, false);
+});
+
+test("Audit Rule 5: Dead-end prompt runs controlled relaxation while preserving age safety and emits clean notice", async () => {
+  let discoverCalls = 0;
+  const result = await runDeterministicAiPipeline(
+    "thriller from the 90s under 75 minutes to watch with parents",
+    {
+      deps: {
+        callLlm: async () => ({
+          vibe_summary: "Tight 1990s thrillers safe for watching with parents.",
+          filters: {
+            year_min: 1990,
+            year_max: 1999,
+            max_runtime: 75,
+            language: null,
+            genres: ["Thriller"],
+            excluded_genres: [],
+            family_friendly: true,
+            max_certification: "PG-13",
+            min_rating: 6.8,
+            hidden_gem: false,
+          },
+          candidates: [
+            {
+              title: "Following",
+              year: 1998,
+              why: "Sparse, twisty neo-noir about a struggling writer who follows strangers until an obsessive thief pulls him into danger.",
+            },
+          ],
+        }),
+        // Simulate LLM candidate missing from search
+        searchCandidate: async () => null,
+        discoverFallback: async (filters) => {
+          discoverCalls++;
+          // Strict pass (max_runtime 75) yields nothing; relaxed pass (max_runtime 95) yields 2 candidates:
+          // one R-rated (must STILL be blocked!) and one PG-13 (must survive).
+          if ((filters.max_runtime ?? 0) <= 75) {
+            return [];
+          }
+          return [
+            makeMovie({
+              id: 5001,
+              title: "R-Rated Film",
+              releaseYear: 1996,
+              runtime: 88,
+              genres: ["Thriller"],
+              genreIds: [53],
+              certification: "R",
+              overview: "Violent thriller unsuitable for family viewing.",
+            }),
+            makeMovie({
+              id: 5002,
+              title: "Safe Tight Thriller",
+              releaseYear: 1994,
+              runtime: 90,
+              genres: ["Thriller", "Mystery"],
+              genreIds: [53, 9648],
+              certification: "PG-13",
+              overview:
+                "A commuter notices a coded message on his evening train and races to uncover the plot before the final stop.",
+            }),
+          ];
+        },
+        enrichMovies: async (movies) => movies,
+      },
+    }
+  );
+
+  assert.equal(discoverCalls, 2);
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.ok(result.relaxation_notice !== null && result.relaxation_notice.length > 0);
+    assert.equal(result.relaxation_notice?.includes("—"), false);
+    assert.deepEqual(
+      result.recommendations.map((m) => m.title),
+      ["Safe Tight Thriller"]
+    );
+  }
+});
