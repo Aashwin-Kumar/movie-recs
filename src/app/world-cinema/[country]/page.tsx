@@ -12,6 +12,7 @@ import { WORLD_COUNTRIES, getCountryBySlug } from "@/lib/world/countries";
 import { discoverWorldCinema } from "@/lib/world/service";
 
 export const revalidate = 21600; // Revalidate country pages every 6 hours
+export const dynamicParams = false;
 
 export function generateStaticParams() {
   return WORLD_COUNTRIES.map((c) => ({ country: c.slug }));
@@ -25,9 +26,7 @@ export async function generateMetadata({
   const { country: slug } = await params;
   const country = getCountryBySlug(slug);
   if (!country) {
-    return {
-      title: "Country Not Found | Cinema Around the World",
-    };
+    notFound();
   }
 
   const path = `/world-cinema/${country.slug}`;
@@ -38,6 +37,7 @@ export async function generateMetadata({
       canonical: buildCanonicalUrl(path),
     },
     openGraph: {
+      siteName: "Film Recommender",
       title: country.seoTitle,
       description: country.seoDescription,
       url: buildCanonicalUrl(path),
@@ -50,6 +50,12 @@ export async function generateMetadata({
           alt: `${country.demonym} Cinema`,
         },
       ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: country.seoTitle,
+      description: country.seoDescription,
+      images: [country.heroBackdropUrl],
     },
   };
 }

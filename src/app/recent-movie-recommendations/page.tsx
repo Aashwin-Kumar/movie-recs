@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { LandingPageShell } from "@/components/LandingPageShell";
 import { getCuratedGuideSectionsForPage } from "@/lib/curatedGuides";
-import { buildCanonicalUrl } from "@/lib/site";
+import { DEFAULT_OG_IMAGE, buildCanonicalUrl } from "@/lib/site";
 
 const PAGE_PATH = "/recent-movie-recommendations";
 
@@ -15,11 +15,20 @@ export const metadata: Metadata = {
     canonical: buildCanonicalUrl(PAGE_PATH),
   },
   openGraph: {
+    siteName: "Film Recommender",
     title: "Recent Movie Recommendations | FilmRecommender",
     description:
       "Fresh new releases auto-updated from live data alongside acclaimed modern 2020s dramas.",
     url: buildCanonicalUrl(PAGE_PATH),
     type: "website",
+    images: [DEFAULT_OG_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Recent Movie Recommendations | FilmRecommender",
+    description:
+      "Fresh new releases auto-updated from live data alongside acclaimed modern 2020s dramas.",
+    images: [DEFAULT_OG_IMAGE.url],
   },
 };
 

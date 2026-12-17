@@ -5,7 +5,7 @@ import { BrandLogoLockup, BrandLogoMark } from "@/components/BrandLogo";
 import { HeaderListsButton } from "@/components/HeaderListsButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { WorldCinemaHub } from "@/components/world/WorldCinemaHub";
-import { buildCanonicalUrl } from "@/lib/site";
+import { DEFAULT_OG_IMAGE, buildCanonicalUrl } from "@/lib/site";
 import { WORLD_COUNTRIES } from "@/lib/world/countries";
 
 const PAGE_PATH = "/world-cinema";
@@ -18,11 +18,20 @@ export const metadata: Metadata = {
     canonical: buildCanonicalUrl(PAGE_PATH),
   },
   openGraph: {
+    siteName: "Film Recommender",
     title: "Cinema Around the World | FilmRecommender",
     description:
       "Choose a country to explore its latest releases and most popular films originating from that nation.",
     url: buildCanonicalUrl(PAGE_PATH),
     type: "website",
+    images: [DEFAULT_OG_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Cinema Around the World | FilmRecommender",
+    description:
+      "Choose a country to explore its latest releases and most popular films originating from that nation.",
+    images: [DEFAULT_OG_IMAGE.url],
   },
 };
 

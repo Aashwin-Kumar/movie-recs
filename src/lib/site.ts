@@ -7,6 +7,13 @@
 
 const DEFAULT_PRODUCTION_URL = "https://filmrecommender.com";
 
+export const DEFAULT_OG_IMAGE = {
+  url: "/web-app-manifest-512x512.png",
+  width: 512,
+  height: 512,
+  alt: "Luma: Film Recommender owl mascot",
+} as const;
+
 export function isPreviewDeployment(): boolean {
   const cfBranch =
     process.env.WORKERS_CI_BRANCH?.trim() || process.env.CF_PAGES_BRANCH?.trim();

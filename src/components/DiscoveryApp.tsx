@@ -61,6 +61,7 @@ import {
   getOccasionById,
 } from "@/lib/taxonomy";
 import { MAX_VIBE_CHARS, validateVibeInput } from "@/lib/inputGate";
+import { trackEvent } from "@/lib/analytics";
 import { AI_PIPELINE_ERROR_MESSAGE } from "@/lib/aiPipeline";
 import {
   AI_MISS_REASON_LABELS,
@@ -414,6 +415,15 @@ export function DiscoveryApp({
         positiveInSlateRef.current.clear();
 
         setResults(data.recommendations);
+        trackEvent("recommendations_generated", {
+          source: anchor ? "similar" : "3step",
+          mood: nextPrefs.mood,
+          occasion: nextPrefs.occasion,
+          discovery_mode: nextPrefs.discoveryMode,
+          format: nextPrefs.format,
+          result_count: data.recommendations.length,
+          is_refresh: !resetShown,
+        });
         if (resetShown) {
           setSlateHistory([data.recommendations]);
           setActiveSlateIndex(0);
@@ -455,6 +465,15 @@ export function DiscoveryApp({
         positiveInSlateRef.current.clear();
 
         setResults(offline.recommendations);
+        trackEvent("recommendations_generated", {
+          source: "offline_fallback",
+          mood: nextPrefs.mood,
+          occasion: nextPrefs.occasion,
+          discovery_mode: nextPrefs.discoveryMode,
+          format: nextPrefs.format,
+          result_count: offline.recommendations.length,
+          is_refresh: !resetShown,
+        });
         if (resetShown) {
           setSlateHistory([offline.recommendations]);
           setActiveSlateIndex(0);
@@ -563,6 +582,10 @@ export function DiscoveryApp({
     setPrefs(surprisePrefs);
     setHasPickedMood(true);
     setHasPickedOccasion(true);
+    trackEvent("surprise_me", {
+      mood: randomMood,
+      discovery_mode: randomDiscovery,
+    });
     void fetchRecommendations({
       nextPrefs: surprisePrefs,
       nextUserState: userState,
@@ -612,6 +635,12 @@ export function DiscoveryApp({
   const handleTrailerClick = useCallback(
     (movie: RecommendedMovie) => {
       positiveInSlateRef.current.add(movie.id);
+      trackEvent("trailer_click", {
+        movie_id: movie.id,
+        movie_title: movie.title,
+        slot_role: movie.slotRole ?? "primary",
+        mode: activeAiPrompt ? "ai" : "3step",
+      });
       if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
         void recordInteraction(movie, "trailer_click", {
           sessionId: sessionIdRef.current,
@@ -622,12 +651,18 @@ export function DiscoveryApp({
         });
       }
     },
-    [prefs.discoveryMode, prefs.mood, prefs.occasion]
+    [activeAiPrompt, prefs.discoveryMode, prefs.mood, prefs.occasion]
   );
 
   const handleStreamProviderClick = useCallback(
     (movie: RecommendedMovie) => {
       positiveInSlateRef.current.add(movie.id);
+      trackEvent("stream_provider_click", {
+        movie_id: movie.id,
+        movie_title: movie.title,
+        slot_role: movie.slotRole ?? "primary",
+        mode: activeAiPrompt ? "ai" : "3step",
+      });
       if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
         void recordInteraction(movie, "stream_provider_click", {
           sessionId: sessionIdRef.current,
@@ -638,7 +673,7 @@ export function DiscoveryApp({
         });
       }
     },
-    [prefs.discoveryMode, prefs.mood, prefs.occasion]
+    [activeAiPrompt, prefs.discoveryMode, prefs.mood, prefs.occasion]
   );
 
   /**
@@ -893,6 +928,10 @@ export function DiscoveryApp({
 
     const pacing = getRefreshPacingState(vibeRefreshCount);
     if (!pacing.canRefresh) {
+      trackEvent("refresh_pacing_reached", {
+        mode: activeAiPrompt ? "ai" : "3step",
+        sets_explored: slateHistory.length,
+      });
       showToast(
         "Compare your explored sets below or tap Pick One For Me to break the tie."
       );
@@ -938,6 +977,12 @@ export function DiscoveryApp({
     setCurrentSlateFeedback({ rating, missReason });
     setShowMissReasons(false);
 
+    trackEvent("ai_feedback_submitted", {
+      rating,
+      miss_reason: missReason ?? "none",
+      result_count: activeMovies.length,
+    });
+
     // Fire-and-forget structured telemetry to /api/ai-feedback
     void fetch("/api/ai-feedback", {
       method: "POST",
@@ -962,6 +1007,11 @@ export function DiscoveryApp({
     if (pool.length === 0) return;
 
     const pick = pool[Math.floor(Math.random() * pool.length)];
+    trackEvent("pick_one_for_me", {
+      pool_size: pool.length,
+      movie_id: pick.id,
+      movie_title: pick.title,
+    });
     // Switch to the set containing the chosen movie so the user can watch its trailer immediately
     const setIdx = slateHistory.findIndex((s) => s.some((m) => m.id === pick.id));
     if (setIdx >= 0) {
@@ -973,6 +1023,10 @@ export function DiscoveryApp({
 
   const handleWatched = (movie: RecommendedMovie) => {
     positiveInSlateRef.current.add(movie.id);
+    trackEvent("movie_already_watched", {
+      movie_id: movie.id,
+      movie_title: movie.title,
+    });
     const updated = addWatchedMovie(userState, movie);
     setUserState(updated);
     if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
@@ -989,6 +1043,10 @@ export function DiscoveryApp({
   };
 
   const handleNotInterested = (movie: RecommendedMovie) => {
+    trackEvent("movie_not_interested", {
+      movie_id: movie.id,
+      movie_title: movie.title,
+    });
     const updated = addRejectedMovie(userState, movie);
     setUserState(updated);
     // Immediate session drift against rejected movie's distinguishing traits
@@ -1011,6 +1069,10 @@ export function DiscoveryApp({
 
   const handleMoreLikeThis = (movie: RecommendedMovie) => {
     positiveInSlateRef.current.add(movie.id);
+    trackEvent("more_like_this", {
+      movie_id: movie.id,
+      movie_title: movie.title,
+    });
     const updated = recordPositiveInterest(userState, movie, prefs.mood);
     setUserState(updated);
     if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
@@ -1036,6 +1098,11 @@ export function DiscoveryApp({
 
   const handleToggleSave = (movie: RecommendedMovie) => {
     const wasSaved = savedIdSet.has(movie.id);
+    trackEvent("watchlist_toggle", {
+      action: wasSaved ? "remove" : "add",
+      movie_id: movie.id,
+      movie_title: movie.title,
+    });
     if (!wasSaved) positiveInSlateRef.current.add(movie.id);
     const updated = toggleWatchlistMovie(userState, movie, prefs.mood);
     setUserState(updated);
@@ -1108,6 +1175,10 @@ export function DiscoveryApp({
     // Phase 3: Zero-token frontend input gate (blocks all network calls on invalid input)
     const gate = validateVibeInput(rawInput);
     if (!gate.ok) {
+      trackEvent("ai_vibe_gate_blocked", {
+        code: gate.code,
+        prompt_length: rawInput.trim().length,
+      });
       setAiVibeInputError(gate.message);
       return;
     }
@@ -1159,6 +1230,9 @@ export function DiscoveryApp({
     setRelaxationNotice(null);
     setApiNotice(null);
 
+    const startedAt =
+      typeof performance !== "undefined" ? performance.now() : Date.now();
+
     try {
       const preferenceHints = buildUserPreferenceHints(feedbackEntries);
 
@@ -1185,6 +1259,16 @@ export function DiscoveryApp({
       } | null;
 
       if (!res.ok || !data?.recommendations || data.recommendations.length === 0) {
+        trackEvent("ai_vibe_search", {
+          status: "error",
+          http_status: res.status,
+          is_refresh: Boolean(opts?.isRefresh),
+          latency_ms: Math.round(
+            (typeof performance !== "undefined" ? performance.now() : Date.now()) -
+              startedAt
+          ),
+          prompt_length: gate.normalized.length,
+        });
         setResults([]);
         setAiVibeSummary(null);
         setRelaxationNotice(null);
@@ -1193,6 +1277,17 @@ export function DiscoveryApp({
       }
 
       setResults(data.recommendations);
+      trackEvent("ai_vibe_search", {
+        status: "success",
+        is_refresh: Boolean(opts?.isRefresh),
+        latency_ms: Math.round(
+          (typeof performance !== "undefined" ? performance.now() : Date.now()) -
+            startedAt
+        ),
+        result_count: data.recommendations.length,
+        has_relaxation: Boolean(data.relaxation_notice),
+        prompt_length: gate.normalized.length,
+      });
       setLastAiRequestId(data.requestId ?? null);
       setLastAiFilters(data.filters ?? null);
       if (opts?.isRefresh) {
@@ -1221,6 +1316,15 @@ export function DiscoveryApp({
         new Set([...shownIdsRef.current, ...data.recommendations.map((m) => m.id)])
       ).slice(-40);
     } catch {
+      trackEvent("ai_vibe_search", {
+        status: "network_error",
+        is_refresh: Boolean(opts?.isRefresh),
+        latency_ms: Math.round(
+          (typeof performance !== "undefined" ? performance.now() : Date.now()) -
+            startedAt
+        ),
+        prompt_length: gate.normalized.length,
+      });
       setResults([]);
       setAiVibeSummary(null);
       setAiVibeApiError(AI_PIPELINE_ERROR_MESSAGE);

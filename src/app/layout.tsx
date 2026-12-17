@@ -1,13 +1,21 @@
 import type { Metadata, Viewport } from "next";
 import {
-  buildCanonicalUrl,
-  getProductionSiteUrl,
-  isPreviewDeployment,
-} from "@/lib/site";
+  GoogleTagManagerNoScript,
+  GoogleTagManagerScript,
+} from "@/components/GoogleTagManager";
+import { getGtmContainerId, shouldEnableGtm } from "@/lib/analytics";
+import { getProductionSiteUrl, isPreviewDeployment } from "@/lib/site";
 import "./globals.css";
 
 const preview = isPreviewDeployment();
 const siteUrl = getProductionSiteUrl();
+const gtmId = getGtmContainerId();
+const enableGtm = shouldEnableGtm({
+  nodeEnv: process.env.NODE_ENV,
+  isPreview: preview,
+  gtmId,
+  debug: process.env.NEXT_PUBLIC_GTM_DEBUG === "true",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -28,12 +36,7 @@ export const metadata: Metadata = {
     "prime video movie recommendations",
     "recommend the movie",
   ],
-  robots: preview
-    ? { index: false, follow: false }
-    : { index: true, follow: true },
-  alternates: {
-    canonical: buildCanonicalUrl("/"),
-  },
+  ...(preview ? { robots: { index: false, follow: false } } : {}),
   manifest: "/site.webmanifest",
   icons: {
     icon: [
@@ -51,29 +54,6 @@ export const metadata: Metadata = {
   },
   verification: {
     google: "wQFHb6y6fZVnGXUQvGI-eOeJl4uZUTsArUd9yeUDVRU",
-  },
-  openGraph: {
-    siteName: "Film Recommender",
-    title: "Film Recommender | Movie Recommendations & Suggestions",
-    description:
-      "Get good movie recommendations and personalized movie suggestions for Netflix or Prime Video by mood, decade, or AI vibe. Free, no signup.",
-    url: buildCanonicalUrl("/"),
-    type: "website",
-    images: [
-      {
-        url: "/web-app-manifest-512x512.png",
-        width: 512,
-        height: 512,
-        alt: "Luma: Film Recommender owl mascot",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Film Recommender | Movie Recommendations & Suggestions",
-    description:
-      "Get good movie recommendations and personalized movie suggestions for Netflix or Prime Video by mood, decade, or AI vibe. Free, no signup.",
-    images: ["/web-app-manifest-512x512.png"],
   },
 };
 
@@ -136,6 +116,8 @@ export default function RootLayout({
         />
       </head>
       <body className="paper-canvas antialiased selection:bg-[#D0FF00] selection:text-[#111111]">
+        {enableGtm && gtmId && <GoogleTagManagerNoScript gtmId={gtmId} />}
+        {enableGtm && gtmId && <GoogleTagManagerScript gtmId={gtmId} />}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(siteIdentitySchema) }}

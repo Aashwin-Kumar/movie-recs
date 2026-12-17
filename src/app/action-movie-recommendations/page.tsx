@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { LandingPageShell } from "@/components/LandingPageShell";
 import { getCuratedGuideSectionsForPage } from "@/lib/curatedGuides";
-import { buildCanonicalUrl } from "@/lib/site";
+import { DEFAULT_OG_IMAGE, buildCanonicalUrl } from "@/lib/site";
 
 const PAGE_PATH = "/action-movie-recommendations";
 
@@ -13,11 +13,20 @@ export const metadata: Metadata = {
     canonical: buildCanonicalUrl(PAGE_PATH),
   },
   openGraph: {
+    siteName: "Film Recommender",
     title: "Action Movie Recommendations | FilmRecommender",
     description:
       "Fast-paced action film recommendations from modern spectacles to relentless martial arts thrillers.",
     url: buildCanonicalUrl(PAGE_PATH),
     type: "website",
+    images: [DEFAULT_OG_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Action Movie Recommendations | FilmRecommender",
+    description:
+      "Fast-paced action film recommendations from modern spectacles to relentless martial arts thrillers.",
+    images: [DEFAULT_OG_IMAGE.url],
   },
 };
 

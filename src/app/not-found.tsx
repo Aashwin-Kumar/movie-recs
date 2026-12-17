@@ -1,6 +1,13 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { BrandLogoMark } from "@/components/BrandLogo";
+
+export const metadata: Metadata = {
+  title: "Page Not Found | Film Recommender",
+  description: "The requested page could not be found on Film Recommender.",
+  robots: { index: false, follow: false },
+};
 
 export default function NotFound() {
   return (

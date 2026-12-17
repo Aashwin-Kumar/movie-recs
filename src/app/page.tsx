@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Calendar, Flame, Gem, Globe2, Sparkles } from "lucide-react";
 import { DiscoveryApp } from "@/components/DiscoveryApp";
-import { CURATED_GUIDE_LINKS, buildCanonicalUrl } from "@/lib/site";
+import {
+  CURATED_GUIDE_LINKS,
+  DEFAULT_OG_IMAGE,
+  buildCanonicalUrl,
+} from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Film Recommender | Movie Recommendations & Suggestions",
@@ -10,6 +14,22 @@ export const metadata: Metadata = {
     "Get good movie recommendations and personalized movie suggestions for Netflix or Prime Video by mood, decade, or AI vibe. Free, no signup.",
   alternates: {
     canonical: buildCanonicalUrl("/"),
+  },
+  openGraph: {
+    siteName: "Film Recommender",
+    title: "Film Recommender | Movie Recommendations & Suggestions",
+    description:
+      "Get good movie recommendations and personalized movie suggestions for Netflix or Prime Video by mood, decade, or AI vibe. Free, no signup.",
+    url: buildCanonicalUrl("/"),
+    type: "website",
+    images: [DEFAULT_OG_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Film Recommender | Movie Recommendations & Suggestions",
+    description:
+      "Get good movie recommendations and personalized movie suggestions for Netflix or Prime Video by mood, decade, or AI vibe. Free, no signup.",
+    images: [DEFAULT_OG_IMAGE.url],
   },
 };
 
