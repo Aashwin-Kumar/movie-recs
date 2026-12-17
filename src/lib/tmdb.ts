@@ -1390,6 +1390,9 @@ export interface StrictDiscoveryFilters {
   genres: string[];
   min_rating: number;
   hidden_gem: boolean;
+  max_runtime?: number | null;
+  min_runtime?: number | null;
+  exclude_animation?: boolean;
 }
 
 const GENRE_ALIAS_TO_ID: Record<string, number> = {
@@ -1544,6 +1547,9 @@ export async function discoverMoviesByStrictFilters(
   if (genreIds.length > 0) {
     params.with_genres = genreIds.join("|");
   }
+  if (filters.exclude_animation === true && !genreIds.includes(16)) {
+    params.without_genres = "16";
+  }
 
   const minRating = Math.max(5.0, Math.min(8.5, filters.min_rating || 6.5));
   params["vote_average.gte"] = minRating.toFixed(1);
@@ -1553,6 +1559,17 @@ export async function discoverMoviesByStrictFilters(
     params["vote_count.lte"] = "2500";
   } else {
     params["vote_count.gte"] = "250";
+  }
+
+  if (typeof filters.max_runtime === "number" && filters.max_runtime > 0) {
+    params["with_runtime.lte"] = String(Math.round(filters.max_runtime));
+    const minRuntime =
+      typeof filters.min_runtime === "number" && filters.min_runtime > 0
+        ? filters.min_runtime
+        : 60;
+    params["with_runtime.gte"] = String(Math.round(minRuntime));
+  } else if (typeof filters.min_runtime === "number" && filters.min_runtime > 0) {
+    params["with_runtime.gte"] = String(Math.round(filters.min_runtime));
   }
 
   const data = await tmdbFetchJson<TmdbDiscoverResponse>(

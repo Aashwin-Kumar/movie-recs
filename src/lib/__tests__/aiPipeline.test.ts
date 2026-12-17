@@ -270,3 +270,208 @@ test("trimOverviewToPitch: cleanly trims real TMDB overview at sentence boundary
   assert.ok(pitch.endsWith("."));
   assert.equal(pitch.includes("razor-sharp"), false);
 });
+
+test("Runtime Constraint Parser: extracts max_runtime / min_runtime accurately across natural phrasing", () => {
+  const bedtime = extractHardPromptConstraints(
+    "I have about 90 minutes before bed. Recommend a tight, fast-paced thriller from the 90s."
+  );
+  assert.equal(bedtime.year_min, 1990);
+  assert.equal(bedtime.year_max, 1999);
+  assert.equal(bedtime.max_runtime, 95);
+  assert.equal(bedtime.min_runtime, null);
+  assert.ok(bedtime.genres.includes("Thriller"));
+
+  const strict90 = extractHardPromptConstraints("cozy comedy under 90 min");
+  assert.equal(strict90.year_min, null);
+  assert.equal(strict90.year_max, null);
+  assert.equal(strict90.max_runtime, 90);
+  assert.ok(strict90.genres.includes("Comedy"));
+
+  const under2h = extractHardPromptConstraints("action movie under 2 hours");
+  assert.equal(under2h.max_runtime, 120);
+  assert.ok(under2h.genres.includes("Action"));
+
+  const over150 = extractHardPromptConstraints("epic sci-fi over 150 minutes");
+  assert.equal(over150.min_runtime, 150);
+  assert.equal(over150.max_runtime, null);
+  assert.ok(over150.genres.includes("Science Fiction"));
+
+  const noRuntime = extractHardPromptConstraints("I WANT TO WATCH 80 COMEDY MOVIES");
+  assert.equal(noRuntime.year_min, 1980);
+  assert.equal(noRuntime.year_max, 1989);
+  assert.equal(noRuntime.max_runtime, null);
+  assert.equal(noRuntime.min_runtime, null);
+  assert.equal(noRuntime.exclude_animation, true);
+
+  assert.equal(bedtime.exclude_animation, true);
+
+  const explicitAnim = extractHardPromptConstraints("Cozy family animation under 95 min");
+  assert.equal(explicitAnim.exclude_animation, false);
+  assert.ok(explicitAnim.genres.includes("Animation"));
+  assert.equal(explicitAnim.max_runtime, 95);
+});
+
+test("Animation Guard: excludes animated thrillers by default and allows them only when animation/anime is requested", () => {
+  const perfectBlue = makeMovie({
+    id: 10494,
+    title: "Perfect Blue",
+    releaseYear: 1998,
+    runtime: 82,
+    genres: ["Animation", "Thriller"],
+    genreIds: [16, 53],
+  });
+
+  const liveActionFilters = extractHardPromptConstraints(
+    "I have about 90 minutes before bed. Recommend a tight, fast-paced thriller from the 90s."
+  );
+  const rejectedCheck = verifyMovieAgainstFilters(perfectBlue, liveActionFilters);
+  assert.equal(rejectedCheck.ok, false);
+  if (!rejectedCheck.ok) {
+    assert.ok(rejectedCheck.reason.includes("animated film excluded"));
+  }
+
+  const animeFilters = extractHardPromptConstraints("90s anime thriller under 95 min");
+  assert.equal(animeFilters.exclude_animation, false);
+  const allowedCheck = verifyMovieAgainstFilters(perfectBlue, animeFilters);
+  assert.equal(allowedCheck.ok, true);
+});
+
+test("Runtime Hydration & Post-Verification Gate: rejects 106m/129m/116m 90s thrillers and enforces <= 95m", async () => {
+  const llmResponse = {
+    vibe_summary: "Tight 1990s thrillers under 95 minutes.",
+    filters: {
+      year_min: 1990,
+      year_max: 1999,
+      max_runtime: 95,
+      genres: ["Thriller"],
+      min_rating: 6.8,
+      hidden_gem: false,
+    },
+    candidates: [
+      {
+        title: "The Usual Suspects",
+        year: 1995,
+        why: "Mastermind heist mystery told through an interrogation.",
+      },
+      {
+        title: "The Game",
+        year: 1997,
+        why: "Paranoid corporate thriller as reality unravels.",
+      },
+      {
+        title: "Con Air",
+        year: 1997,
+        why: "High-octane hijack chaos aboard a prison transport flight.",
+      },
+      {
+        title: "Cube",
+        year: 1997,
+        why: "Claustrophobic sci-fi trap thriller where strangers decode lethal math-rigged rooms in real time.",
+      },
+    ],
+  };
+
+  // Search API omits runtime (runtime: null) just like live TMDB /search/movie
+  const searchCatalog: Record<string, MovieRecord> = {
+    "The Usual Suspects:1995": makeMovie({
+      id: 629,
+      title: "The Usual Suspects",
+      releaseYear: 1995,
+      runtime: null,
+      genres: ["Drama", "Crime", "Thriller"],
+      genreIds: [18, 80, 53],
+    }),
+    "The Game:1997": makeMovie({
+      id: 2649,
+      title: "The Game",
+      releaseYear: 1997,
+      runtime: null,
+      genres: ["Drama", "Thriller", "Mystery"],
+      genreIds: [18, 53, 9648],
+    }),
+    "Con Air:1997": makeMovie({
+      id: 1701,
+      title: "Con Air",
+      releaseYear: 1997,
+      runtime: null,
+      genres: ["Action", "Thriller", "Crime"],
+      genreIds: [28, 53, 80],
+    }),
+    "Cube:1997": makeMovie({
+      id: 431,
+      title: "Cube",
+      releaseYear: 1997,
+      runtime: null,
+      genres: ["Thriller", "Science Fiction", "Mystery"],
+      genreIds: [53, 878, 9648],
+    }),
+  };
+
+  const hydratedRuntimes: Record<number, number> = {
+    629: 106, // The Usual Suspects (> 95m -> reject)
+    2649: 129, // The Game (> 95m -> reject)
+    1701: 116, // Con Air (> 95m -> reject)
+    431: 90, // Cube (<= 95m -> keep)
+    10431: 81, // Run Lola Run (<= 95m -> backfill keep)
+    3176: 92, // Following / short thriller (<= 95m -> backfill keep)
+  };
+
+  let capturedDiscoverMaxRuntime: number | null | undefined;
+
+  const result = await runDeterministicAiPipeline(
+    "I have about 90 minutes before bed. Recommend a tight, fast-paced thriller from the 90s.",
+    {
+      deps: {
+        callLlm: async () => llmResponse,
+        searchCandidate: async (title, year) =>
+          searchCatalog[`${title}:${year}`] ?? null,
+        discoverFallback: async (filters) => {
+          capturedDiscoverMaxRuntime = filters.max_runtime;
+          return [
+            makeMovie({
+              id: 10431,
+              title: "Run Lola Run",
+              releaseYear: 1998,
+              runtime: null,
+              genres: ["Action", "Drama", "Thriller"],
+              genreIds: [28, 18, 53],
+              overview:
+                "A frantic twenty-minute sprint across Berlin to save her boyfriend from mob execution.",
+            }),
+            makeMovie({
+              id: 3176,
+              title: "Following",
+              releaseYear: 1998,
+              runtime: null,
+              genres: ["Crime", "Drama", "Thriller"],
+              genreIds: [80, 18, 53],
+              overview:
+                "An aspiring writer shadows strangers in London until a burglar draws him into obsession.",
+            }),
+          ];
+        },
+        enrichMovies: async (movies) =>
+          movies.map((m) => ({
+            ...m,
+            runtime: hydratedRuntimes[m.id] ?? m.runtime,
+          })),
+      },
+    }
+  );
+
+  assert.equal(capturedDiscoverMaxRuntime, 95);
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.recommendations.length, 3);
+    assert.equal(result.verifiedFromAiCount, 1);
+    assert.equal(result.backfilledCount, 2);
+    assert.deepEqual(
+      result.recommendations.map((m) => m.title),
+      ["Cube", "Run Lola Run", "Following"]
+    );
+    for (const m of result.recommendations) {
+      assert.ok(m.runtime !== null && m.runtime <= 95);
+      assert.ok(m.releaseYear >= 1990 && m.releaseYear <= 1999);
+    }
+  }
+});
