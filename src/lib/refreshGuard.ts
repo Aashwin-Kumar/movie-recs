@@ -51,7 +51,7 @@ export function getRefreshPacingState(refreshCount: number): RefreshPacingState 
     canRefresh: true,
     remaining,
     stage: "open",
-    buttonLabel: "Refresh All 3",
+    buttonLabel: "New Matches",
     nudgeMessage: null,
   };
 }

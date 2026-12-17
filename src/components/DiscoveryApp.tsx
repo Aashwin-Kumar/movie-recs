@@ -1542,13 +1542,13 @@ export function DiscoveryApp({
   const activeLoading = isSimilarView ? similarLoading : loading;
 
   const renderHeader = (onDark: boolean) => (
-    <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-2 px-3.5 pt-4 sm:gap-3 sm:px-6 sm:pt-5 lg:px-8">
+    <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-2 px-4 pt-4 sm:gap-3 sm:px-6 sm:pt-5 lg:px-8">
       <button
         type="button"
         onClick={() => {
           setStep("welcome");
         }}
-        className="group inline-flex min-w-0 shrink-0 items-center gap-2.5 text-left sm:gap-3"
+        className="group inline-flex min-w-0 items-center text-left"
       >
         <BrandLogoLockup onDark={onDark} />
       </button>
@@ -1605,7 +1605,7 @@ export function DiscoveryApp({
           {renderHeader(false)}
 
           {step !== "results" ? (
-            <main className="mx-auto w-full max-w-5xl px-3.5 pb-8 pt-14 sm:px-6 sm:pt-10 lg:px-8">
+            <main className="mx-auto w-full max-w-5xl px-4 pb-8 pt-14 sm:px-6 sm:pt-10 lg:px-8">
               {/* Compact Progress Navigation + Visible Reset Button */}
               <div className="mb-7 flex items-center justify-between gap-2 sm:mb-7 sm:gap-2.5">
                 <nav
@@ -1628,7 +1628,11 @@ export function DiscoveryApp({
                     {
                       num: 3 as const,
                       label: canAccessDiscoveryStep(3, stepCompletion)
-                        ? `3. ${selectedDiscovery.label.split(" ")[0]}`
+                        ? selectedDiscovery.id === "balanced"
+                          ? "3. Balanced"
+                          : selectedDiscovery.id === "hidden-gems"
+                            ? "3. Gems"
+                            : "3. Popular"
                         : "3. Style",
                     },
                   ].map((item) => {
@@ -1985,7 +1989,7 @@ export function DiscoveryApp({
                             onClick={() =>
                               setPrefs((p) => ({ ...p, discoveryMode: opt.id }))
                             }
-                            className={`nb-card nb-interactive flex h-full w-full flex-row items-center gap-3.5 rounded-2xl p-3.5 text-left sm:flex-col sm:items-stretch sm:justify-between sm:gap-0 sm:p-5 ${
+                            className={`nb-card nb-interactive flex h-full w-full flex-row items-start gap-3.5 rounded-2xl p-4 text-left sm:flex-col sm:items-stretch sm:justify-between sm:gap-0 sm:p-5 ${
                               isSelected ? "nb-selected-card" : "bg-white"
                             }`}
                           >
@@ -2006,14 +2010,14 @@ export function DiscoveryApp({
                             </div>
                             <div className="min-w-0 flex-1 sm:mt-5">
                               <div className="flex items-center justify-between gap-2">
-                                <span className="block text-base font-extrabold text-[#111111] sm:text-lg">
+                                <span className="truncate text-base font-extrabold leading-snug text-[#111111] sm:text-lg">
                                   {opt.label}
                                 </span>
-                                <span className="nb-card-badge shrink-0 rounded-full border-2 border-[#111111] bg-white px-2 py-0.5 text-[10px] font-extrabold text-[#111111] sm:hidden">
+                                <span className="nb-card-badge shrink-0 whitespace-nowrap rounded-full border-2 border-[#111111] bg-white px-2 py-0.5 text-[10px] font-extrabold text-[#111111] sm:hidden">
                                   {opt.badge}
                                 </span>
                               </div>
-                              <span className="mt-0.5 block text-xs font-medium leading-snug text-[#4B4F58] sm:mt-1 sm:leading-relaxed">
+                              <span className="mt-1 block text-xs font-medium leading-snug text-[#4B4F58] sm:leading-relaxed">
                                 {opt.tagline}
                               </span>
                             </div>
@@ -2023,30 +2027,32 @@ export function DiscoveryApp({
                     })}
                   </div>
 
-                  {/* Simple Format Pills: Movies / Anime / Cartoons / All */}
-                  <div className="mt-5 flex flex-wrap items-center gap-2">
-                    <span className="mr-1 text-xs font-extrabold uppercase tracking-wider text-[#4B4F58]">
+                  {/* Simple Format Pills: Movies / Animation / All */}
+                  <div className="mt-5">
+                    <span className="mb-2 block text-xs font-bold uppercase tracking-wider text-[#4B4F58]">
                       Show me:
                     </span>
-                    {FORMAT_OPTIONS.map((opt) => {
-                      const active = (prefs.format ?? "movies") === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() =>
-                            setPrefs((p) => ({ ...p, format: opt.id }))
-                          }
-                          className={`rounded-full border-2 border-[#111111] px-4 py-1.5 text-xs font-extrabold transition sm:text-sm ${
-                            active
-                              ? "bg-[#D0FF00] text-[#111111] shadow-[2px_2px_0px_#111111]"
-                              : "bg-white text-[#111111] hover:bg-[#00BCC8]/20"
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
+                    <div className="grid w-full grid-cols-3 gap-2 sm:inline-grid sm:w-auto">
+                      {FORMAT_OPTIONS.map((opt) => {
+                        const active = (prefs.format ?? "movies") === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() =>
+                              setPrefs((p) => ({ ...p, format: opt.id }))
+                            }
+                            className={`inline-flex h-10 w-full items-center justify-center rounded-full border-2 border-[#111111] px-3 text-xs font-extrabold transition sm:h-auto sm:px-5 sm:py-1.5 sm:text-sm ${
+                              active
+                                ? "bg-[#D0FF00] text-[#111111] shadow-[2px_2px_0px_#111111]"
+                                : "bg-white text-[#111111] hover:bg-[#00BCC8]/20"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   {/* Optional Filters Accordion */}
@@ -2180,11 +2186,11 @@ export function DiscoveryApp({
                   </div>
 
                   {/* Primary Action Row */}
-                  <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                  <div className="mt-6 flex items-stretch gap-3 sm:justify-between">
                     <button
                       type="button"
                       onClick={() => setStep(2)}
-                      className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-3 text-sm font-extrabold text-[#111111]"
+                      className="nb-btn inline-flex h-14 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-white px-5 text-sm font-extrabold text-[#111111]"
                     >
                       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                       Back
@@ -2196,13 +2202,13 @@ export function DiscoveryApp({
                         !canGenerateRecommendations(stepCompletion) || loading
                       }
                       onClick={handleGetPicks}
-                      className="nb-btn inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#D0FF00] px-7 py-3.5 font-display text-base uppercase text-[#111111] disabled:cursor-not-allowed disabled:opacity-45 sm:flex-none"
+                      className="nb-btn inline-flex h-14 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-[#D0FF00] px-5 font-display text-sm uppercase text-[#111111] disabled:cursor-not-allowed disabled:opacity-45 sm:flex-none sm:px-7 sm:text-base"
                     >
                       <Sparkles
-                        className="h-5 w-5 stroke-[2.5]"
+                        className="h-5 w-5 shrink-0 stroke-[2.5]"
                         aria-hidden="true"
                       />
-                      Get My 3 Picks
+                      Find My Movie
                     </button>
                   </div>
                 </section>
@@ -2210,7 +2216,7 @@ export function DiscoveryApp({
             </main>
           ) : (
             /* RESULTS VIEW */
-            <main className="mx-auto w-full max-w-5xl px-3.5 pb-8 pt-12 sm:px-6 sm:pt-10 lg:px-8">
+            <main className="mx-auto w-full max-w-5xl px-4 pb-8 pt-12 sm:px-6 sm:pt-10 lg:px-8">
             <section
               key="step-results"
               className="animate-step"
@@ -2251,11 +2257,17 @@ export function DiscoveryApp({
                   <h1 className="mt-3 font-display text-2xl uppercase leading-tight text-[#111111] sm:text-4xl">
                     {isSimilarView && similarAnchor
                       ? `More Like ${similarAnchor.title}`
-                      : "Your 3 Movie Picks"}
+                      : "Tonight's Best Match"}
                   </h1>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+                <div
+                  className={`grid w-full gap-2 sm:flex sm:w-auto sm:items-center sm:gap-2.5 ${
+                    isSimilarView
+                      ? "grid-cols-[1.4fr_1fr]"
+                      : "grid-cols-[1.25fr_1fr_0.9fr]"
+                  }`}
+                >
                   {(() => {
                     const pacing = getRefreshPacingState(vibeRefreshCount);
                     const disabled = isSimilarView
@@ -2266,12 +2278,12 @@ export function DiscoveryApp({
                         type="button"
                         onClick={handleFindAnother}
                         disabled={disabled}
-                        className={`nb-btn inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold text-[#111111] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm ${
+                        className={`nb-btn inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-extrabold text-[#111111] disabled:cursor-not-allowed disabled:opacity-60 sm:h-auto sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm ${
                           isSimilarView ? "bg-[#D0FF00]" : "bg-[#00BCC8]"
                         }`}
                       >
                         <RefreshCw
-                          className={`h-3.5 w-3.5 stroke-[2.5] sm:h-4 sm:w-4 ${
+                          className={`h-3.5 w-3.5 shrink-0 stroke-[2.5] sm:h-4 sm:w-4 ${
                             activeLoading ? "animate-spin" : ""
                           }`}
                           aria-hidden="true"
@@ -2291,10 +2303,10 @@ export function DiscoveryApp({
                             window.scrollTo({ top: 0, behavior: "smooth" });
                           }
                         }}
-                        className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-extrabold text-[#111111] sm:px-4 sm:py-2.5 sm:text-sm"
+                        className="nb-btn inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-2.5 text-xs font-extrabold text-[#111111] sm:h-auto sm:px-4 sm:py-2.5 sm:text-sm"
                       >
                         <Sparkles
-                          className="h-3.5 w-3.5 sm:h-4 sm:w-4"
+                          className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4"
                           aria-hidden="true"
                         />
                         Edit Vibe
@@ -2305,10 +2317,10 @@ export function DiscoveryApp({
                         onClick={() => {
                           setStep(3);
                         }}
-                        className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-extrabold text-[#111111] sm:px-4 sm:py-2.5 sm:text-sm"
+                        className="nb-btn inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-2.5 text-xs font-extrabold text-[#111111] sm:h-auto sm:px-4 sm:py-2.5 sm:text-sm"
                       >
                         <SlidersHorizontal
-                          className="h-3.5 w-3.5 sm:h-4 sm:w-4"
+                          className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4"
                           aria-hidden="true"
                         />
                         Tune
@@ -2318,9 +2330,9 @@ export function DiscoveryApp({
                   <button
                     type="button"
                     onClick={handleResetAllSettings}
-                    className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-extrabold text-[#111111] hover:bg-[#FF5C8D] hover:text-white sm:px-4 sm:py-2.5 sm:text-sm"
+                    className="nb-btn inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-2.5 text-xs font-extrabold text-[#111111] hover:bg-[#FF5C8D] hover:text-white sm:h-auto sm:px-4 sm:py-2.5 sm:text-sm"
                   >
-                    <RotateCcw className="h-3.5 w-3.5 stroke-[2.5] sm:h-4 sm:w-4" aria-hidden="true" />
+                    <RotateCcw className="h-3.5 w-3.5 shrink-0 stroke-[2.5] sm:h-4 sm:w-4" aria-hidden="true" />
                     Reset
                   </button>
                 </div>

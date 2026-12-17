@@ -22,7 +22,7 @@ export function BrandLogoMark({
       ? "h-16 w-auto sm:h-20"
       : size === "footer"
         ? "h-6 w-auto"
-        : "h-9 w-auto sm:h-11 md:h-12";
+        : "h-8 w-auto min-[390px]:h-9 sm:h-11 md:h-12";
 
   const shadowClasses = onDark
     ? "drop-shadow-[0_2px_8px_rgba(0,0,0,0.65)]"
@@ -63,8 +63,13 @@ export function BrandLogoLockup({ onDark = false }: BrandLogoLockupProps) {
     : "text-[#111111]";
 
   return (
-    <span className="inline-flex items-center gap-2 sm:gap-2.5">
+    <span className="inline-flex min-w-0 items-center gap-1.5 sm:gap-2.5">
       <BrandLogoMark onDark={onDark} size="header" />
+      <span
+        className={`truncate whitespace-nowrap font-sans text-[13px] font-black leading-none tracking-tight select-none min-[390px]:text-[15px] sm:hidden ${textColor}`}
+      >
+        FilmRecommender
+      </span>
       <span
         className={`hidden min-w-0 flex-col items-start justify-center select-none sm:flex ${textColor}`}
       >

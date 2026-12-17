@@ -193,7 +193,7 @@ export const DISCOVERY_OPTIONS: DiscoveryOption[] = [
   },
   {
     id: "balanced",
-    label: "Balanced Recommendations",
+    label: "Best Balance",
     tagline: "Smart mix of quality & fresh picks",
     badge: "Recommended",
   },

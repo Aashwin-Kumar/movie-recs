@@ -90,7 +90,7 @@ test("Anti-Rabbit-Hole Refresh Guard: enforces pacing stages, blocks infinite re
   assert.equal(s0.canRefresh, true);
   assert.equal(s0.stage, "open");
   assert.equal(s0.remaining, 3);
-  assert.equal(s0.buttonLabel, "Refresh All 3");
+  assert.equal(s0.buttonLabel, "New Matches");
   assert.equal(s0.nudgeMessage, null);
 
   const s2 = getRefreshPacingState(2);

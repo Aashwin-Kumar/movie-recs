@@ -213,113 +213,113 @@ export function MovieResultCard({
           className="absolute left-6 top-0 h-5 w-36 rounded-t-xl border-[3px] border-b-0 border-[#111111] bg-[#D0FF00]"
         />
         <article className="nb-card-lg relative max-w-full rounded-3xl p-4 sm:p-7">
-          <div className="mb-4 space-y-2.5 sm:mb-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#111111] bg-[#D0FF00] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#111111] shadow-[2px_2px_0px_#111111] sm:px-3.5 sm:text-xs">
+          <div className="mb-4 space-y-3 sm:mb-5">
+            <div className="flex w-full items-center justify-between gap-2">
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-[#111111] bg-[#D0FF00] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#111111] shadow-[2px_2px_0px_#111111] sm:px-3.5 sm:text-xs">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                TOP PICK
+                #1 MATCH
               </span>
 
-              <div className="flex flex-wrap items-center gap-2">
-                {onFeedback && (
-                  <div
-                    className="flex flex-wrap items-center gap-2"
-                    role="group"
-                    aria-label="Rate this pick"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (feedbackState?.rating !== "spot_on") {
-                          onFeedback(movie, "spot_on");
-                          setOpenTray("spot_on");
-                        } else {
-                          setOpenTray((prev) =>
-                            prev === "spot_on" ? null : "spot_on"
-                          );
-                        }
-                        setTrayActivityTick((t) => t + 1);
-                      }}
-                      aria-pressed={feedbackState?.rating === "spot_on"}
-                      className={`nb-feedback-pill nb-spot-on-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${
-                        feedbackState?.rating === "spot_on"
-                          ? "nb-spot-on-active"
-                          : ""
-                      }`}
-                    >
-                      <Flame
-                        className={`h-3.5 w-3.5 shrink-0 ${
-                          feedbackState?.rating === "spot_on"
-                            ? "fill-current"
-                            : "stroke-[2.4]"
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span>Spot on</span>
-                      {feedbackState?.rating === "spot_on" &&
-                        feedbackState.spotOnReason && (
-                          <span className="hidden items-center gap-1 text-[10px] font-bold opacity-85 sm:inline-flex">
-                            <span aria-hidden="true">·</span>
-                            {SPOT_ON_REASON_LABELS[feedbackState.spotOnReason]}
-                          </span>
-                        )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (feedbackState?.rating !== "missed") {
-                          onFeedback(movie, "missed");
-                          setOpenTray("missed");
-                        } else {
-                          setOpenTray((prev) =>
-                            prev === "missed" ? null : "missed"
-                          );
-                        }
-                        setTrayActivityTick((t) => t + 1);
-                      }}
-                      aria-label="Off vibe - tune this pick"
-                      title="Off vibe"
-                      aria-pressed={feedbackState?.rating === "missed"}
-                      className={`nb-feedback-pill nb-off-vibe-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold sm:px-3 ${
-                        feedbackState?.rating === "missed"
-                          ? "nb-off-vibe-active font-extrabold"
-                          : ""
-                      }`}
-                    >
-                      <SlidersHorizontal
-                        className="h-3.5 w-3.5 shrink-0 stroke-[2.3]"
-                        aria-hidden="true"
-                      />
-                      <span className="hidden sm:inline">Off vibe</span>
-                    </button>
-                  </div>
-                )}
-
-                {movie.rating !== null && (
-                  <span className="inline-flex items-center gap-1 rounded-full border-2 border-[#111111] bg-[#00BCC8] px-2.5 py-1 text-xs font-extrabold text-[#111111] sm:px-3">
-                    <Star
-                      className="h-3.5 w-3.5 fill-[#D0FF00] text-[#111111]"
-                      aria-hidden="true"
-                    />
-                    {movie.rating.toFixed(1)} / 10
-                  </span>
-                )}
-              </div>
+              {movie.rating !== null && (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border-2 border-[#111111] bg-[#00BCC8] px-2.5 py-1 text-xs font-extrabold text-[#111111] sm:px-3">
+                  <Star
+                    className="h-3.5 w-3.5 fill-[#D0FF00] text-[#111111]"
+                    aria-hidden="true"
+                  />
+                  {movie.rating.toFixed(1)} / 10
+                </span>
+              )}
             </div>
+
+            {onFeedback && (
+              <div
+                className="grid w-full grid-cols-2 gap-2.5 sm:flex sm:w-auto sm:items-center sm:gap-2"
+                role="group"
+                aria-label="Rate this pick"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (feedbackState?.rating !== "spot_on") {
+                      onFeedback(movie, "spot_on");
+                      setOpenTray("spot_on");
+                    } else {
+                      setOpenTray((prev) =>
+                        prev === "spot_on" ? null : "spot_on"
+                      );
+                    }
+                    setTrayActivityTick((t) => t + 1);
+                  }}
+                  aria-pressed={feedbackState?.rating === "spot_on"}
+                  className={`nb-feedback-pill nb-spot-on-pill flex h-10 w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold sm:inline-flex sm:h-9 sm:w-auto sm:rounded-full ${
+                    feedbackState?.rating === "spot_on"
+                      ? "nb-spot-on-active"
+                      : ""
+                  }`}
+                >
+                  <Flame
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      feedbackState?.rating === "spot_on"
+                        ? "fill-current"
+                        : "stroke-[2.4]"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>Spot on</span>
+                  {feedbackState?.rating === "spot_on" &&
+                    feedbackState.spotOnReason && (
+                      <span className="hidden items-center gap-1 text-[10px] font-bold opacity-85 sm:inline-flex">
+                        <span aria-hidden="true">·</span>
+                        {SPOT_ON_REASON_LABELS[feedbackState.spotOnReason]}
+                      </span>
+                    )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (feedbackState?.rating !== "missed") {
+                      onFeedback(movie, "missed");
+                      setOpenTray("missed");
+                    } else {
+                      setOpenTray((prev) =>
+                        prev === "missed" ? null : "missed"
+                      );
+                    }
+                    setTrayActivityTick((t) => t + 1);
+                  }}
+                  aria-label="Off vibe - tune this pick"
+                  title="Off vibe"
+                  aria-pressed={feedbackState?.rating === "missed"}
+                  className={`nb-feedback-pill nb-off-vibe-pill flex h-10 w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold sm:inline-flex sm:h-9 sm:w-auto sm:rounded-full ${
+                    feedbackState?.rating === "missed"
+                      ? "nb-off-vibe-active font-extrabold"
+                      : ""
+                  }`}
+                >
+                  <SlidersHorizontal
+                    className="h-3.5 w-3.5 shrink-0 stroke-[2.3]"
+                    aria-hidden="true"
+                  />
+                  <span>Off vibe</span>
+                </button>
+              </div>
+            )}
 
             {onFeedback && openTray === "spot_on" && (
               <div className="nb-feedback-tray-positive animate-step rounded-2xl px-3.5 py-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="nb-swatch-lime inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-[1.5px] border-[#111111]">
-                      <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
-                    </span>
-                    <span className="font-display text-xs uppercase tracking-wide text-[#111111] sm:text-[13px]">
-                      WHAT HIT THE MARK?
-                    </span>
-                    <span className="text-[11px] font-semibold text-[#4B4F58]">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="nb-swatch-lime inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-[1.5px] border-[#111111]">
+                        <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                      <span className="font-display text-xs uppercase tracking-wide text-[#111111] sm:text-[13px]">
+                        WHAT HIT THE MARK?
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] font-semibold text-[#4B4F58]">
                       Tap a vibe so Luma remembers
-                    </span>
+                    </p>
                   </div>
                   <button
                     type="button"
@@ -330,7 +330,7 @@ export function MovieResultCard({
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 </div>
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {(
                     Object.entries(SPOT_ON_REASON_LABELS) as Array<
                       [SpotOnReason, string]
@@ -348,7 +348,7 @@ export function MovieResultCard({
                           });
                           setTrayActivityTick((t) => t + 1);
                         }}
-                        className={`nb-feedback-chip inline-flex items-center gap-2 rounded-xl py-1.5 pl-1.5 pr-3 text-xs font-bold ${
+                        className={`nb-feedback-chip flex w-full items-center justify-start gap-2.5 rounded-xl py-2 pl-2 pr-3 text-left text-xs font-bold ${
                           selected ? "nb-feedback-chip-selected-positive" : ""
                         }`}
                       >
@@ -367,29 +367,31 @@ export function MovieResultCard({
                       </button>
                     );
                   })}
-                  {feedbackState?.spotOnReason && (
-                    <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-bold text-[#008C96]">
-                      <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      Noted! Luma will remember this.
-                    </span>
-                  )}
                 </div>
+                {feedbackState?.spotOnReason && (
+                  <p className="mt-2.5 flex items-center gap-1.5 text-xs font-bold text-[#008C96]">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    Noted! Luma will remember this.
+                  </p>
+                )}
               </div>
             )}
 
             {onFeedback && openTray === "missed" && (
               <div className="nb-feedback-tray-negative animate-step rounded-2xl px-3.5 py-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="nb-swatch-pink inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-[1.5px] border-[#111111]">
-                      <Clapperboard className="h-3.5 w-3.5" aria-hidden="true" />
-                    </span>
-                    <span className="font-display text-xs uppercase tracking-wide text-[#111111] sm:text-[13px]">
-                      WHAT FELT OFF?
-                    </span>
-                    <span className="text-[11px] font-semibold text-[#4B4F58]">
-                      Pick one and swap it out
-                    </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="nb-swatch-pink inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-[1.5px] border-[#111111]">
+                        <Clapperboard className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                      <span className="font-display text-xs uppercase tracking-wide text-[#111111] sm:text-[13px]">
+                        NOT THE VIBE?
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] font-semibold text-[#4B4F58]">
+                      Tell us why to swap it instantly
+                    </p>
                   </div>
                   <button
                     type="button"
@@ -400,7 +402,7 @@ export function MovieResultCard({
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 </div>
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {(
                     Object.entries(AI_MISS_REASON_LABELS) as Array<
                       [AiMissReason, string]
@@ -422,7 +424,7 @@ export function MovieResultCard({
                             setTrayActivityTick((t) => t + 1);
                           }
                         }}
-                        className={`nb-feedback-chip inline-flex items-center gap-2 rounded-xl py-1.5 pl-1.5 pr-3 text-xs font-bold ${
+                        className={`nb-feedback-chip flex w-full items-center justify-start gap-2.5 rounded-xl py-2 pl-2 pr-3 text-left text-xs font-bold ${
                           selected ? "nb-feedback-chip-selected-negative" : ""
                         }`}
                       >
@@ -441,20 +443,20 @@ export function MovieResultCard({
                       </button>
                     );
                   })}
-                  {feedbackState?.rating === "missed" && onSwapOnMiss && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOpenTray(null);
-                        onSwapOnMiss(movie);
-                      }}
-                      className="nb-btn ml-auto inline-flex items-center gap-1.5 rounded-xl bg-[#D0FF00] px-3 py-1.5 text-xs font-extrabold text-[#111111]"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                      Swap this pick
-                    </button>
-                  )}
                 </div>
+                {feedbackState?.rating === "missed" && onSwapOnMiss && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenTray(null);
+                      onSwapOnMiss(movie);
+                    }}
+                    className="nb-btn mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#D0FF00] px-4 text-xs font-extrabold text-[#111111] sm:text-sm"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Swap this pick
+                  </button>
+                )}
               </div>
             )}
           </div>
