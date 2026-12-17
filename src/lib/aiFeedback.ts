@@ -16,7 +16,7 @@ export type AiMissReason =
   | "already_seen";
 
 export const AI_MISS_REASON_LABELS: Record<AiMissReason, string> = {
-  wrong_vibe: "Wrong vibe",
+  wrong_vibe: "Wrong mood",
   too_mainstream: "Too mainstream",
   wrong_era_or_runtime: "Wrong era or length",
   already_seen: "Already seen it",

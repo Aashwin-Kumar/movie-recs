@@ -1112,7 +1112,7 @@ export function DiscoveryApp({
     } else if (detail?.missReason) {
       showToast("Got it. Feedback logged to tune future picks.");
     } else if (rating === "spot_on" && isInitialRating) {
-      showToast("Spot on! Tell us what nailed it or keep browsing.");
+      showToast("Great match! Tell us what worked or keep browsing.");
     }
   };
 

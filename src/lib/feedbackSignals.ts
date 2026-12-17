@@ -8,9 +8,9 @@ export type SpotOnReason =
   | "watching_tonight";
 
 export const SPOT_ON_REASON_LABELS: Record<SpotOnReason, string> = {
-  matched_mood: "Nailed the mood",
-  fresh_discovery: "Hidden gem",
-  love_genre_era: "My kind of film",
+  matched_mood: "Matches my mood",
+  fresh_discovery: "New to me",
+  love_genre_era: "Love this genre",
   watching_tonight: "Watching tonight",
 };
 

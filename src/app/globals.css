@@ -629,7 +629,7 @@ html[data-theme="dark"] .nb-feedback-pill {
   box-shadow: 2.5px 2.5px 0px #000000 !important;
 }
 
-html[data-theme="dark"] .nb-feedback-pill * {
+html[data-theme="dark"] .nb-feedback-pill > span:last-child {
   color: #f3f5fc !important;
 }
 
@@ -737,6 +737,69 @@ html[data-theme="dark"] .nb-feedback-close {
 html[data-theme="dark"] .nb-feedback-close:hover {
   background-color: rgba(243, 245, 252, 0.16) !important;
   border-color: rgba(243, 245, 252, 0.35) !important;
+}
+
+/* Tactile Secondary Action Chips (Already Watched / Not Interested) */
+.nb-action-chip {
+  border: 2px solid #111111;
+  background-color: #ffffff;
+  color: #111111;
+  box-shadow: 2px 2px 0px #111111;
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 120ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.nb-action-chip:hover {
+  transform: translate(-1.5px, -1.5px);
+  box-shadow: 3.5px 3.5px 0px #111111;
+}
+
+.nb-action-chip:active {
+  transform: translate(1.5px, 1.5px);
+  box-shadow: 1px 1px 0px #111111;
+}
+
+.nb-action-chip-watched:hover {
+  background-color: #e5f9fb;
+}
+
+.nb-action-chip-dismiss:hover {
+  background-color: #ffe8ef;
+}
+
+html[data-theme="dark"] .nb-action-chip {
+  background-color: #1d2130 !important;
+  border-color: #464e6b !important;
+  color: #f3f5fc !important;
+  box-shadow: 2px 2px 0px #000000 !important;
+}
+
+html[data-theme="dark"] .nb-action-chip > span:last-child {
+  color: #f3f5fc !important;
+}
+
+html[data-theme="dark"] .nb-action-chip-watched > svg {
+  color: #2ce3ee !important;
+}
+
+html[data-theme="dark"] .nb-action-chip-dismiss > svg {
+  color: #ff7aa4 !important;
+}
+
+html[data-theme="dark"] .nb-action-chip:hover {
+  box-shadow: 3.5px 3.5px 0px #000000 !important;
+}
+
+html[data-theme="dark"] .nb-action-chip-watched:hover {
+  background-color: #17272c !important;
+  border-color: #20a7b2 !important;
+}
+
+html[data-theme="dark"] .nb-action-chip-dismiss:hover {
+  background-color: #261922 !important;
+  border-color: #e0527d !important;
 }
 
 /* Keep icons inside accent badges dark */
