@@ -43,10 +43,16 @@ export function getCloudflareD1Binding(): D1DatabaseLike | null {
   try {
     const g = globalThis as Record<PropertyKey, unknown>;
     const cfCtx = g[Symbol.for("__cloudflare-context__")] as
-      | { env?: { DB?: D1DatabaseLike } }
+      | {
+          env?: {
+            DB?: D1DatabaseLike;
+            filmrecommender_social?: D1DatabaseLike;
+          };
+        }
       | undefined;
-    if (cfCtx?.env?.DB && typeof cfCtx.env.DB.prepare === "function") {
-      return cfCtx.env.DB;
+    const candidate = cfCtx?.env?.DB ?? cfCtx?.env?.filmrecommender_social;
+    if (candidate && typeof candidate.prepare === "function") {
+      return candidate;
     }
   } catch {
     // Non-Cloudflare runtime

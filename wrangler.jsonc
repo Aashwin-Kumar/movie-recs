@@ -1,33 +1,41 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "movie-recs",
-  "main": ".open-next/worker.js",
-  "compatibility_date": "2026-11-27",
-  "compatibility_flags": [
-    "nodejs_compat",
-    "global_fetch_strictly_public"
-  ],
-  "assets": {
-    "directory": ".open-next/assets",
-    "binding": "ASSETS"
-  },
-  "services": [
-    {
-      "binding": "WORKER_SELF_REFERENCE",
-      "service": "movie-recs"
-    }
-  ],
-  "images": {
-    "binding": "IMAGES"
-  },
-  "ai": {
-    "binding": "AI",
-    "remote": true
-  },
-  "observability": {
-    "enabled": true,
-    "traces": {
-      "enabled": true
-    }
-  }
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "movie-recs",
+	"main": ".open-next/worker.js",
+	"compatibility_date": "2026-11-27",
+	"compatibility_flags": [
+		"nodejs_compat",
+		"global_fetch_strictly_public"
+	],
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	},
+	"services": [
+		{
+			"binding": "WORKER_SELF_REFERENCE",
+			"service": "movie-recs"
+		}
+	],
+	"images": {
+		"binding": "IMAGES"
+	},
+	"ai": {
+		"binding": "AI",
+		"remote": true
+	},
+	"observability": {
+		"enabled": true,
+		"traces": {
+			"enabled": true
+		}
+	},
+	"d1_databases": [
+		{
+			"binding": "filmrecommender_social",
+			"database_name": "filmrecommender-social",
+			"database_id": "24cc98aa-d705-48e1-9782-5380c07e91d1",
+			"remote": true
+		}
+	]
 }
