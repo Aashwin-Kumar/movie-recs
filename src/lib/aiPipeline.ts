@@ -85,10 +85,51 @@ const AI_TIMEOUT_MS = 12000;
 const AI_MAX_TOKENS = 860;
 const REQUIRED_CANDIDATE_COUNT = 6;
 
+export const TRUE_STORY_TMDB_KEYWORD_IDS = [
+  9672, // based on true story
+  33722, // true crime
+  5565, // biography
+  204152, // real life
+  387501, // true story
+] as const;
+
+export const TRUE_STORY_DISCOVER_KEYWORD_IDS = [9672, 33722, 5565] as const;
+
+export const TRUE_STORY_KEYWORD_NAMES = new Set([
+  "based on true story",
+  "true story",
+  "true crime",
+  "biography",
+  "real life",
+  "based on real events",
+  "biopic",
+]);
+
+export const MOCKUMENTARY_HOAX_KEYWORD_IDS = new Set([
+  11800, // mockumentary
+  322394, // horror mockumentary
+  276164, // pseudo-documentary
+  365784, // faux documentary
+]);
+
+export const MOCKUMENTARY_HOAX_KEYWORD_NAMES = new Set([
+  "mockumentary",
+  "horror mockumentary",
+  "pseudo-documentary",
+  "faux documentary",
+  "fake documentary",
+]);
+
+export const TRUE_STORY_PROMPT_PATTERN =
+  /\b(based\s+on\s+(?:a\s+)?(?:true|real)(?:\s+(?:story|stories|events?|life|crime|crimes|cases?|incidents?|people))?|inspired\s+by\s+(?:a\s+)?(?:true|real)(?:\s+(?:story|stories|events?|life|cases?))?|true\s+stor(?:y|ies)|real[- ]life(?:\s+(?:story|stories|events?|horror|crime|crimes|cases?|people|hero(?:es)?))?|true\s+crime|real\s+events?|actually\s+happened|biopic|biopics|biographical)\b/i;
+
+export const TRUE_STORY_OVERVIEW_PATTERN =
+  /\b(based\s+on\s+(?:a\s+|the\s+)?true\s+story|true\s+story\s+of|real[- ]life\s+(?:story|events?|case|murder|haunting|exorcism|killer|crime)|inspired\s+by\s+(?:the\s+)?true\s+(?:story|events?))\b/i;
+
 export const STRUCTURED_VIBE_SYSTEM_PROMPT = [
   "You are Film Recommender's precision movie audit engine and curator.",
   "Before outputting JSON, internally audit every candidate against ALL explicit and implicit constraints. Return ONLY a single valid JSON object (no markdown, no code fences):",
-  '{"vibe_summary":string,"filters":{"year_min":number|null,"year_max":number|null,"max_runtime":number|null,"language":string|null,"genres":string[],"excluded_genres":string[],"family_friendly":boolean,"max_certification":"G"|"PG"|"PG-13"|null,"min_rating":number,"hidden_gem":boolean},"candidates":[{"title":string,"year":number,"why":string}]}',
+  '{"vibe_summary":string,"filters":{"year_min":number|null,"year_max":number|null,"max_runtime":number|null,"language":string|null,"genres":string[],"excluded_genres":string[],"family_friendly":boolean,"max_certification":"G"|"PG"|"PG-13"|null,"min_rating":number,"hidden_gem":boolean,"based_on_true_story":boolean},"candidates":[{"title":string,"year":number,"why":string}]}',
   "Rules:",
   "- vibe_summary: Natural sentence-case summary (<= 14 words). Never echo ALL-CAPS input, stuff 'film recommender', or use boilerplate.",
   "- filters.year_min / year_max: Exact 4-digit inclusive bounds ONLY when the user specifies a decade, year, or era ('80'/'80s'/'eighties'->1980-1989, '90'/'90s'->1990-1999). Leave null otherwise (do NOT invent year_min).",
@@ -96,6 +137,7 @@ export const STRUCTURED_VIBE_SYSTEM_PROMPT = [
   "- filters.language: ISO 639-1 code if requested (e.g. 'ko' Korean, 'hi' Hindi, 'ja' Japanese, 'fr' French, 'es' Spanish, 'en' English, or 'non-en' foreign). Never substitute English remakes for foreign originals. Otherwise null.",
   "- filters.genres & excluded_genres: Primary TMDB genres matching the prompt (e.g. heist->['Crime']). Only put negative constraints explicitly requested by the user ('no gore'/'no horror'->'Horror', 'no romance'->'Romance') in excluded_genres; leave [] otherwise.",
   "- filters.family_friendly & max_certification: Respect youngest viewer ONLY when age/kids/parents/family/rating are mentioned (kids->'PG', parents/family->'PG-13'). Leave family_friendly:false and max_certification:null otherwise.",
+  "- filters.based_on_true_story: Set true ONLY when the user asks for movies based on a true story, real life, real events, true crime, or biopics; recommend ONLY films genuinely rooted in documented real-life cases or people (NEVER fictional mockumentaries or faux found-footage hoaxes like The Poughkeepsie Tapes or The Blair Witch Project).",
   `- candidates: Exactly ${REQUIRED_CANDIDATE_COUNT} real theatrical films from DIFFERENT franchises. For 'Movies like [X]', match [X]'s core tone/theme/hook and EXCLUDE [X], sequels, and remakes. Unless animation/anime/cartoons are requested, return LIVE-ACTION only. Pair exact official titles with verified release years and respect max_runtime.`,
   "- why: 25 to 35 words max (2 punchy sentences) citing specific tone, pacing, or narrative hook. ZERO spoilers (never reveal twists, endings, or villains), zero filler.",
 ].join("\n");
@@ -398,6 +440,23 @@ const THEMATIC_KEYWORD_PATTERNS: Array<[RegExp, number]> = [
     }
   }
 
+  const basedOnTrueStory = TRUE_STORY_PROMPT_PATTERN.test(positivePrompt);
+  if (basedOnTrueStory) {
+    const isPureTrueCrime =
+      /\btrue\s+crime\b/i.test(positivePrompt) &&
+      !/\b(based\s+on|inspired\s+by|true\s+stor|real[- ]life|real\s+events?|actually\s+happened|biopic|biographical)\b/i.test(
+        positivePrompt
+      );
+    const trueStoryIds = isPureTrueCrime
+      ? [33722, 9672]
+      : [...TRUE_STORY_DISCOVER_KEYWORD_IDS];
+    for (const kwId of trueStoryIds) {
+      if (!keywordIds.includes(kwId)) {
+        keywordIds.push(kwId);
+      }
+    }
+  }
+
   let language: string | null = null;
   for (const [re, code] of LANGUAGE_PATTERNS) {
     if (re.test(prompt)) {
@@ -447,6 +506,7 @@ const THEMATIC_KEYWORD_PATTERNS: Array<[RegExp, number]> = [
     max_certification: maxCertification,
     seed_title: seedTitle,
     keyword_ids: keywordIds,
+    based_on_true_story: basedOnTrueStory,
   };
 }
 
@@ -658,6 +718,10 @@ export function validateStructuredAiResponse(
         excluded_genres: excludedGenres,
         family_friendly: familyFriendly,
         max_certification: maxCertification,
+        based_on_true_story:
+          typeof f.based_on_true_story === "boolean"
+            ? f.based_on_true_story
+            : false,
       },
       candidates,
     },
@@ -873,6 +937,42 @@ export function verifyMovieAgainstFilters(
         return {
           ok: false,
           reason: `runtime ${movie.runtime}m < min_runtime ${filters.min_runtime}m`,
+        };
+      }
+    }
+
+    if (filters.based_on_true_story === true) {
+      const trueStoryIdSet = new Set<number>(TRUE_STORY_TMDB_KEYWORD_IDS);
+      const hasVerifiedTrueStoryKeyword =
+        (movie.keywordIds ?? []).some((id) => trueStoryIdSet.has(id)) ||
+        (movie.keywords ?? []).some((k) =>
+          TRUE_STORY_KEYWORD_NAMES.has(k.toLowerCase())
+        );
+
+      const isMockumentaryHoax =
+        (movie.keywordIds ?? []).some((id) =>
+          MOCKUMENTARY_HOAX_KEYWORD_IDS.has(id)
+        ) ||
+        (movie.keywords ?? []).some((k) =>
+          MOCKUMENTARY_HOAX_KEYWORD_NAMES.has(k.toLowerCase())
+        );
+
+      if (isMockumentaryHoax && !hasVerifiedTrueStoryKeyword) {
+        return {
+          ok: false,
+          reason:
+            "fictional mockumentary/faux-documentary excluded for based-on-true-story request",
+        };
+      }
+
+      const hasExplicitOverviewClaim = TRUE_STORY_OVERVIEW_PATTERN.test(
+        movie.overview || ""
+      );
+
+      if (!hasVerifiedTrueStoryKeyword && !hasExplicitOverviewClaim) {
+        return {
+          ok: false,
+          reason: "missing verified true-story/biography metadata on TMDB",
         };
       }
     }
@@ -1177,13 +1277,15 @@ export async function runDeterministicAiPipeline(
     max_certification: promptHardConstraints.max_certification ?? null,
     seed_title: promptHardConstraints.seed_title ?? null,
     keyword_ids: promptHardConstraints.keyword_ids ?? [],
+    based_on_true_story: Boolean(promptHardConstraints.based_on_true_story),
   };
 
   const needsDetailHydration =
     (typeof effectiveFilters.max_runtime === "number" && effectiveFilters.max_runtime > 0) ||
     (typeof effectiveFilters.min_runtime === "number" && effectiveFilters.min_runtime > 0) ||
     Boolean(effectiveFilters.family_friendly) ||
-    Boolean(effectiveFilters.max_certification);
+    Boolean(effectiveFilters.max_certification) ||
+    Boolean(effectiveFilters.based_on_true_story);
 
   // Track which movies have already had full TMDB detail enrichment so we don't enrich twice
   const hydratedIds = new Set<number>();
@@ -1406,7 +1508,15 @@ export async function runDeterministicAiPipeline(
     };
     const relaxedParts: string[] = [];
 
-    if (
+    if (effectiveFilters.based_on_true_story) {
+      const trueStoryOnlyIds = (effectiveFilters.keyword_ids ?? []).filter((id) =>
+        (TRUE_STORY_DISCOVER_KEYWORD_IDS as readonly number[]).includes(id)
+      );
+      relaxedFilters.keyword_ids =
+        trueStoryOnlyIds.length > 0
+          ? trueStoryOnlyIds
+          : [...TRUE_STORY_DISCOVER_KEYWORD_IDS];
+    } else if (
       effectiveFilters.keyword_ids &&
       effectiveFilters.keyword_ids.length > 0
     ) {
@@ -1441,6 +1551,16 @@ export async function runDeterministicAiPipeline(
       await runDiscoverWithFilters(relaxedFilters);
       if (verified.length > 0) {
         relaxationNotice = `No film matched every strict rule together (${relaxedParts.join(", ")}), so these are the closest safe matches.`;
+      } else if (effectiveFilters.based_on_true_story) {
+        await runDiscoverWithFilters({
+          ...relaxedFilters,
+          based_on_true_story: false,
+          keyword_ids: [],
+        });
+        if (verified.length > 0) {
+          relaxationNotice =
+            "No film matched strict true-story metadata with every filter, so these are the closest related matches.";
+        }
       }
     } catch {
       // Fall through to structured error if relaxed query also fails

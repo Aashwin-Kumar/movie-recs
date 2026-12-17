@@ -64,6 +64,8 @@ export interface MovieRecord {
   collectionId?: number | null;
   /** Optional TMDB keyword tags (populated passively on detail enrichment) */
   keywords?: string[];
+  /** Optional TMDB keyword IDs (populated passively on detail enrichment) */
+  keywordIds?: number[];
   /** Verified regional age certification (e.g. PG, PG-13, 12A). Null/undefined when unknown — never fabricated. */
   certification?: string | null;
   /** Top-billed cast members (populated passively on detail enrichment) */

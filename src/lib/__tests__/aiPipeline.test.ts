@@ -810,3 +810,213 @@ test("Non-English Heist Prompt: extracts spoken 'under two hours', non-en, Crime
     );
   }
 });
+
+test("True-Story Parser: detects real-life / true-story prompts and attaches TMDB keyword IDs", () => {
+  for (const prompt of [
+    "Horror movies based on true stories",
+    "movies based on real life",
+    "true crime thrillers",
+    "biopics about scientists",
+  ]) {
+    const c = extractHardPromptConstraints(prompt);
+    assert.equal(c.based_on_true_story, true, `Expected based_on_true_story for "${prompt}"`);
+    assert.ok(
+      (c.keyword_ids ?? []).some((id) => id === 9672 || id === 33722 || id === 5565),
+      `Expected true-story TMDB keyword_ids for "${prompt}"`
+    );
+  }
+
+  const normal = extractHardPromptConstraints("90s horror movies");
+  assert.equal(normal.based_on_true_story, false);
+  assert.equal((normal.keyword_ids ?? []).includes(9672), false);
+});
+
+test("True-Story Gate: passes verified real-life horror/crime and blocks mockumentary hoaxes & unverified fiction", () => {
+  const filters = extractHardPromptConstraints("Horror movies based on true stories");
+
+  const conjuring = makeMovie({
+    id: 138843,
+    title: "The Conjuring",
+    releaseYear: 2013,
+    genres: ["Horror", "Thriller"],
+    genreIds: [27, 53],
+    keywordIds: [3358, 9672],
+    keywords: ["haunted house", "based on true story"],
+  });
+  assert.equal(
+    verifyMovieAgainstFilters(conjuring, filters, { checkDetails: true }).ok,
+    true
+  );
+
+  const zodiac = makeMovie({
+    id: 1949,
+    title: "Zodiac",
+    releaseYear: 2007,
+    genres: ["Crime", "Drama", "Mystery"],
+    genreIds: [80, 18, 9648],
+    keywordIds: [33722],
+    keywords: ["true crime"],
+  });
+  assert.equal(
+    verifyMovieAgainstFilters(zodiac, extractHardPromptConstraints("true crime thrillers"), {
+      checkDetails: true,
+    }).ok,
+    true
+  );
+
+  const poughkeepsie = makeMovie({
+    id: 38410,
+    title: "The Poughkeepsie Tapes",
+    releaseYear: 2007,
+    genres: ["Horror", "Mystery", "Crime"],
+    genreIds: [27, 9648, 80],
+    keywordIds: [163053, 276164, 365784],
+    keywords: ["found footage", "pseudo-documentary", "faux documentary"],
+  });
+  const poughCheck = verifyMovieAgainstFilters(poughkeepsie, filters, { checkDetails: true });
+  assert.equal(poughCheck.ok, false);
+
+  const strangers = makeMovie({
+    id: 10665,
+    title: "The Strangers",
+    releaseYear: 2008,
+    genres: ["Horror"],
+    genreIds: [27],
+    keywordIds: [14903, 295907],
+    keywords: ["home invasion", "psychological horror"],
+    overview: "After a 4 a.m. knock at the door, a couple faces three masked strangers.",
+  });
+  assert.equal(
+    verifyMovieAgainstFilters(strangers, filters, { checkDetails: true }).ok,
+    false
+  );
+
+  const chainsaw = makeMovie({
+    id: 30497,
+    title: "The Texas Chain Saw Massacre",
+    releaseYear: 1974,
+    genres: ["Horror"],
+    genreIds: [27],
+    keywordIds: [12339, 12394],
+    keywords: ["slasher", "chainsaw"],
+    overview: "Five friends head out to rural Texas and stumble across a house of horrors.",
+  });
+  assert.equal(
+    verifyMovieAgainstFilters(chainsaw, filters, { checkDetails: true }).ok,
+    false
+  );
+});
+
+test("True-Story E2E Pipeline: rejects unverified/mockumentary horror and backfills verified true-story picks", async () => {
+  let capturedDiscoverFilters: { based_on_true_story?: boolean; keyword_ids?: number[] } | null = null;
+
+  const catalogByTitle: Record<string, MovieRecord> = {
+    "The Strangers": makeMovie({
+      id: 10665,
+      title: "The Strangers",
+      releaseYear: 2008,
+      genres: ["Horror"],
+      genreIds: [27],
+      keywordIds: [14903],
+      keywords: ["home invasion"],
+      overview: "A young couple's remote getaway turns into a night of terror.",
+    }),
+    "The Poughkeepsie Tapes": makeMovie({
+      id: 38410,
+      title: "The Poughkeepsie Tapes",
+      releaseYear: 2007,
+      genres: ["Horror", "Crime"],
+      genreIds: [27, 80],
+      keywordIds: [276164, 365784],
+      keywords: ["pseudo-documentary", "faux documentary"],
+      overview: "Police uncover hundreds of disturbing videotapes in an abandoned house.",
+    }),
+    "The Texas Chain Saw Massacre": makeMovie({
+      id: 30497,
+      title: "The Texas Chain Saw Massacre",
+      releaseYear: 1974,
+      genres: ["Horror"],
+      genreIds: [27],
+      keywordIds: [12339],
+      keywords: ["slasher"],
+      overview: "Five friends encounter a cannibalistic family in rural Texas.",
+    }),
+    "The Conjuring": makeMovie({
+      id: 138843,
+      title: "The Conjuring",
+      releaseYear: 2013,
+      genres: ["Horror", "Thriller"],
+      genreIds: [27, 53],
+      keywordIds: [9672, 3358],
+      keywords: ["based on true story", "haunted house"],
+      overview: "Paranormal investigators Ed and Lorraine Warren help a terrified family.",
+    }),
+  };
+
+  const result = await runDeterministicAiPipeline("Horror movies based on true stories", {
+    deps: {
+      callLlm: async () => ({
+        vibe_summary: "Chilling horror films rooted in documented real-life cases.",
+        filters: {
+          year_min: null,
+          year_max: null,
+          genres: ["Horror"],
+          min_rating: 6.5,
+          hidden_gem: false,
+          based_on_true_story: true,
+        },
+        candidates: [
+          { title: "The Strangers", year: 2008, why: "Home invasion terror." },
+          { title: "The Poughkeepsie Tapes", year: 2007, why: "Disturbing faux tapes." },
+          { title: "The Texas Chain Saw Massacre", year: 1974, why: "Rural slasher classic." },
+          { title: "The Conjuring", year: 2013, why: "Warren case haunting." },
+        ],
+      }),
+      searchCandidate: async (title) => catalogByTitle[title] ?? null,
+      discoverFallback: async (filters) => {
+        capturedDiscoverFilters = filters;
+        return [
+          makeMovie({
+            id: 8643,
+            title: "The Exorcism of Emily Rose",
+            releaseYear: 2005,
+            genres: ["Horror", "Drama"],
+            genreIds: [27, 18],
+            keywordIds: [9672, 2626],
+            keywords: ["based on true story", "exorcism"],
+            overview: "A lawyer defends a priest after an exorcism based on real events.",
+          }),
+          makeMovie({
+            id: 441715,
+            title: "Verónica",
+            releaseYear: 2017,
+            genres: ["Horror"],
+            genreIds: [27],
+            keywordIds: [9672],
+            keywords: ["based on true story"],
+            overview: "In 1991 Madrid, a teen girl faces a dark presence after a Ouija session.",
+          }),
+        ];
+      },
+      enrichMovies: async (movies) => movies,
+    },
+  });
+
+  assert.equal(result.ok, true);
+  assert.ok(capturedDiscoverFilters !== null);
+  const filtersUsed = capturedDiscoverFilters as {
+    based_on_true_story?: boolean;
+    keyword_ids?: number[];
+  };
+  assert.equal(filtersUsed.based_on_true_story, true);
+  assert.ok((filtersUsed.keyword_ids ?? []).includes(9672));
+
+  if (result.ok) {
+    assert.equal(result.verifiedFromAiCount, 1);
+    assert.equal(result.backfilledCount, 2);
+    assert.deepEqual(
+      result.recommendations.map((m) => m.title),
+      ["The Conjuring", "The Exorcism of Emily Rose", "Verónica"]
+    );
+  }
+});

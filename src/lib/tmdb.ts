@@ -46,6 +46,7 @@ interface EnrichedDetail {
   watchLink: string | null;
   collectionId: number | null;
   keywords: string[];
+  keywordIds: number[];
   certification: string | null;
   cast: CastMember[];
   director: string | null;
@@ -857,7 +858,14 @@ export async function enrichTopTmdbMovies<T extends MovieRecord>(
           watchProviders: cached.value.watchProviders,
           watchLink: cached.value.watchLink,
           collectionId: movie.collectionId ?? cached.value.collectionId,
-          keywords: cached.value.keywords,
+          keywords:
+            movie.keywords && movie.keywords.length > 0
+              ? movie.keywords
+              : cached.value.keywords,
+          keywordIds:
+            movie.keywordIds && movie.keywordIds.length > 0
+              ? movie.keywordIds
+              : cached.value.keywordIds,
           certification: cached.value.certification,
           cast: cached.value.cast,
           director: cached.value.director,
@@ -918,10 +926,15 @@ export async function enrichTopTmdbMovies<T extends MovieRecord>(
           typeof detail.belongs_to_collection?.id === "number"
             ? detail.belongs_to_collection.id
             : null;
-        const keywords = (detail.keywords?.keywords ?? [])
+        const rawKeywords = detail.keywords?.keywords ?? [];
+        const keywordIds = rawKeywords
+          .map((k) => k.id)
+          .filter((id): id is number => typeof id === "number" && Number.isInteger(id))
+          .slice(0, 50);
+        const keywords = rawKeywords
           .map((k) => k.name?.trim().toLowerCase())
           .filter((n): n is string => Boolean(n))
-          .slice(0, 10);
+          .slice(0, 40);
         const certification = extractRegionalCertification(
           detail.release_dates?.results,
           normalizedRegion
@@ -950,6 +963,7 @@ export async function enrichTopTmdbMovies<T extends MovieRecord>(
             watchLink,
             collectionId,
             keywords,
+            keywordIds,
             certification,
             cast,
             director,
@@ -970,7 +984,12 @@ export async function enrichTopTmdbMovies<T extends MovieRecord>(
           watchProviders,
           watchLink,
           collectionId: movie.collectionId ?? collectionId,
-          keywords,
+          keywords:
+            movie.keywords && movie.keywords.length > 0 ? movie.keywords : keywords,
+          keywordIds:
+            movie.keywordIds && movie.keywordIds.length > 0
+              ? movie.keywordIds
+              : keywordIds,
           certification,
           cast,
           director,
@@ -1399,6 +1418,7 @@ export interface StrictDiscoveryFilters {
   max_certification?: "G" | "PG" | "PG-13" | null;
   seed_title?: string | null;
   keyword_ids?: number[];
+  based_on_true_story?: boolean;
 }
 
 const NON_ENGLISH_DISCOVER_LANGUAGES =
@@ -1562,11 +1582,19 @@ export async function discoverMoviesByStrictFilters(
     if (!filters.hidden_gem) {
       params.sort_by = "vote_count.desc";
     }
+  } else if (filters.based_on_true_story) {
+    params.with_keywords = "9672|33722|5565";
+    if (!filters.hidden_gem) {
+      params.sort_by = "vote_count.desc";
+    }
   }
 
   const withoutGenreIds = new Set<number>();
   if (filters.exclude_animation === true && !genreIds.includes(16)) {
     withoutGenreIds.add(16);
+  }
+  if (filters.based_on_true_story === true && !genreIds.includes(99)) {
+    withoutGenreIds.add(99);
   }
   for (const excludedName of filters.excluded_genres ?? []) {
     const excludedId = resolveGenreNameToTmdbId(excludedName);
@@ -1596,12 +1624,23 @@ export async function discoverMoviesByStrictFilters(
     params["certification.lte"] = filters.max_certification;
   }
 
-  const minRating = Math.max(5.0, Math.min(8.5, filters.min_rating || 6.5));
+  let minRating = Math.max(5.0, Math.min(8.5, filters.min_rating || 6.5));
+  if (filters.based_on_true_story) {
+    minRating = genreIds.includes(27)
+      ? Math.min(minRating, 6.0)
+      : Math.min(minRating, 6.5);
+  }
   params["vote_average.gte"] = minRating.toFixed(1);
 
   if (filters.hidden_gem) {
     params["vote_count.gte"] = isNonEnglishQuery ? "20" : "80";
     params["vote_count.lte"] = "2500";
+  } else if (filters.based_on_true_story) {
+    params["vote_count.gte"] = isNonEnglishQuery
+      ? "40"
+      : genreIds.includes(27)
+      ? "120"
+      : "150";
   } else {
     params["vote_count.gte"] = isNonEnglishQuery ? "50" : "250";
   }
