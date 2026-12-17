@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
   Bookmark,
   Brain,
   ChevronDown,
@@ -87,6 +88,7 @@ import {
 import { FALLBACK_MOVIES } from "@/data/fallbackMovies";
 import { extractMovieFeatureKeys, rankRecommendations } from "@/lib/engine";
 import { ENGINE_FEATURE_FLAGS } from "@/lib/engineConfig";
+import { focusWithoutScroll, scrollToElement } from "@/lib/scrollFocus";
 import {
   buildRequestMemoryBundle,
   clearMovieListInDb,
@@ -234,6 +236,16 @@ export function DiscoveryApp({
   const [slateHistory, setSlateHistory] = useState<RecommendedMovie[][]>([]);
   const [activeSlateIndex, setActiveSlateIndex] = useState(0);
   const aiInputRef = useRef<HTMLInputElement | null>(null);
+  const aiFormRef = useRef<HTMLFormElement | null>(null);
+  const resultsSectionRef = useRef<HTMLElement | null>(null);
+  const resultsHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const stepSectionRef = useRef<HTMLElement | null>(null);
+  const stepHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const pendingResultsFocusRef = useRef(false);
+  const pendingStepFocusRef = useRef<"step" | "edit_vibe" | "reset" | null>(null);
+  const [pulsingMovieId, setPulsingMovieId] = useState<number | null>(null);
+  const [swappedMovieId, setSwappedMovieId] = useState<number | null>(null);
+  const [listsBumpTick, setListsBumpTick] = useState(0);
 
   // Non-destructive "More Like This" tab state (renders in the exact same 3-card location)
   const [activeResultTab, setActiveResultTab] = useState<"main" | "similar">(
@@ -354,6 +366,10 @@ export function DiscoveryApp({
       setActiveResultTab("main");
       setActiveAiPrompt(null);
       setAiVibeApiError(null);
+      pendingResultsFocusRef.current = true;
+      if (typeof window !== "undefined") {
+        requestAnimationFrame(() => scrollToElement(resultsSectionRef.current, "start"));
+      }
 
       const excludeIds = Array.from(
         new Set([
@@ -533,9 +549,11 @@ export function DiscoveryApp({
           ? "Pick a mood in Step 1 first."
           : "Choose who's watching in Step 2 first."
       );
+      pendingStepFocusRef.current = "step";
       setStep(missing);
       return;
     }
+    pendingStepFocusRef.current = "step";
     setStep(targetStep);
   };
 
@@ -544,12 +562,14 @@ export function DiscoveryApp({
     sessionNegFeaturesRef.current = [];
     setPrefs((p) => ({ ...p, mood }));
     setHasPickedMood(true);
+    pendingStepFocusRef.current = "step";
     setStep(2);
   };
 
   const handleSelectOccasion = (occasion: OccasionId) => {
     setPrefs((p) => ({ ...p, occasion }));
     setHasPickedOccasion(true);
+    pendingStepFocusRef.current = "step";
     setStep(3);
   };
 
@@ -782,6 +802,8 @@ export function DiscoveryApp({
             similarShownIdsRef.current = Array.from(
               new Set([...similarShownIdsRef.current, replacement.id])
             ).slice(-30);
+            setSwappedMovieId(replacement.id);
+            setPulsingMovieId(replacement.id);
           }
           setSimilarMovies(updater);
         } else {
@@ -789,6 +811,8 @@ export function DiscoveryApp({
             shownIdsRef.current = Array.from(
               new Set([...shownIdsRef.current, replacement.id])
             ).slice(-60);
+            setSwappedMovieId(replacement.id);
+            setPulsingMovieId(replacement.id);
           }
           setResults(updater);
         }
@@ -829,8 +853,9 @@ export function DiscoveryApp({
       setSimilarAnchor(anchor);
       setActiveResultTab("similar");
       setSimilarLoading(true);
+      pendingResultsFocusRef.current = true;
       if (typeof window !== "undefined") {
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        requestAnimationFrame(() => scrollToElement(resultsSectionRef.current, "start"));
       }
 
       if (resetShown) {
@@ -1237,7 +1262,10 @@ export function DiscoveryApp({
       movie_id: movie.id,
       movie_title: movie.title,
     });
-    if (!wasSaved) positiveInSlateRef.current.add(movie.id);
+    if (!wasSaved) {
+      positiveInSlateRef.current.add(movie.id);
+      setListsBumpTick((t) => t + 1);
+    }
     const updated = toggleWatchlistMovie(userState, movie, prefs.mood);
     setUserState(updated);
     if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
@@ -1362,6 +1390,10 @@ export function DiscoveryApp({
     setActiveResultTab("main");
     setRelaxationNotice(null);
     setApiNotice(null);
+    pendingResultsFocusRef.current = true;
+    if (typeof window !== "undefined") {
+      requestAnimationFrame(() => scrollToElement(resultsSectionRef.current, "start"));
+    }
 
     const startedAt =
       typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -1507,6 +1539,7 @@ export function DiscoveryApp({
     };
     saveUserState(clearedPrefsState);
     setUserState(clearedPrefsState);
+    pendingStepFocusRef.current = "reset";
     setStep(1);
     showToast("All settings reset. Pick fresh preferences.");
   };
@@ -1541,8 +1574,58 @@ export function DiscoveryApp({
     : results;
   const activeLoading = isSimilarView ? similarLoading : loading;
 
+  // Post-load results focus & pulse (never runs on initial mount)
+  useEffect(() => {
+    if (activeLoading || step !== "results" || activeMovies.length === 0) return;
+    if (!pendingResultsFocusRef.current) return;
+    pendingResultsFocusRef.current = false;
+    setPulsingMovieId(activeMovies[0].id);
+    const raf = requestAnimationFrame(() => {
+      focusWithoutScroll(resultsHeadingRef.current);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [activeLoading, activeMovies, step]);
+
+  useEffect(() => {
+    if (pulsingMovieId === null) return;
+    const timer = setTimeout(() => setPulsingMovieId(null), 650);
+    return () => clearTimeout(timer);
+  }, [pulsingMovieId]);
+
+  useEffect(() => {
+    if (swappedMovieId === null) return;
+    const timer = setTimeout(() => setSwappedMovieId(null), 700);
+    return () => clearTimeout(timer);
+  }, [swappedMovieId]);
+
+  // Step transition / Edit Vibe / Reset focus & smooth scroll (never runs on initial mount)
+  useEffect(() => {
+    const reason = pendingStepFocusRef.current;
+    if (!reason || step === "results" || step === "welcome") return;
+    pendingStepFocusRef.current = null;
+    const raf = requestAnimationFrame(() => {
+      if (reason === "edit_vibe") {
+        scrollToElement(aiFormRef.current ?? stepSectionRef.current, "start");
+        const input = aiInputRef.current;
+        if (input) {
+          focusWithoutScroll(input);
+          const len = input.value.length;
+          try {
+            input.setSelectionRange(len, len);
+          } catch {
+            // Non-text inputs ignore setSelectionRange
+          }
+        }
+      } else {
+        scrollToElement(stepSectionRef.current, "start");
+        focusWithoutScroll(stepHeadingRef.current);
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [step]);
+
   const renderHeader = (onDark: boolean) => (
-    <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-2 px-4 pt-4 sm:gap-3 sm:px-6 sm:pt-5 lg:px-8">
+    <header className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-2 px-4 py-2 sm:gap-3 sm:px-6 lg:px-8">
       <button
         type="button"
         onClick={() => {
@@ -1577,7 +1660,12 @@ export function DiscoveryApp({
           <Bookmark className="h-4 w-4 shrink-0 stroke-[2.5]" aria-hidden="true" />
           <span>Lists</span>
           {totalSavedItems > 0 && (
-            <span className="rounded-md bg-[#111111] px-1.5 py-0.5 text-[10px] font-extrabold text-[#D0FF00]">
+            <span
+              key={listsBumpTick}
+              className={`rounded-md bg-[#111111] px-1.5 py-0.5 text-[10px] font-extrabold text-[#D0FF00] ${
+                listsBumpTick > 0 ? "nb-micro-bounce" : ""
+              }`}
+            >
               {totalSavedItems}
             </span>
           )}
@@ -1593,10 +1681,8 @@ export function DiscoveryApp({
           {renderHeader(false)}
           <WelcomeScreen
             onStart={() => {
+              pendingStepFocusRef.current = "step";
               setStep(1);
-              if (typeof window !== "undefined") {
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }
             }}
           />
         </div>
@@ -1605,9 +1691,9 @@ export function DiscoveryApp({
           {renderHeader(false)}
 
           {step !== "results" ? (
-            <main className="mx-auto w-full max-w-5xl px-4 pb-8 pt-14 sm:px-6 sm:pt-10 lg:px-8">
+            <main className="mx-auto w-full max-w-5xl px-4 pb-8 pt-5 sm:px-6 sm:pt-6 lg:px-8">
               {/* Compact Progress Navigation + Visible Reset Button */}
-              <div className="mb-7 flex items-center justify-between gap-2 sm:mb-7 sm:gap-2.5">
+              <div className="mb-5 flex items-center justify-between gap-2 sm:mb-6 sm:gap-2.5">
                 <nav
                   aria-label="Discovery steps"
                   className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0 sm:gap-2"
@@ -1687,19 +1773,22 @@ export function DiscoveryApp({
               {step === 1 && (
                 <section
                   key="step-1"
-                  className="animate-step"
+                  ref={stepSectionRef}
+                  className="animate-step scroll-mt-20"
                   aria-labelledby="step-mood-heading"
                 >
-                  <div className="mb-6 flex items-start justify-between gap-2.5 sm:mb-6 sm:items-end sm:gap-3">
+                  <div className="mb-5 flex items-start justify-between gap-2.5 sm:mb-6 sm:items-end sm:gap-3">
                     <div>
                       <h1
                         id="step-mood-heading"
-                        className="font-display text-xl uppercase leading-tight text-[#111111] sm:text-4xl"
+                        ref={stepHeadingRef}
+                        tabIndex={-1}
+                        className="font-display text-3xl uppercase leading-[1.05] tracking-tight text-[#111111] outline-none sm:text-5xl"
                       >
                         What&apos;s the mood tonight?
                       </h1>
-                      <p className="mt-1 text-xs font-medium text-[#4B4F58] sm:text-sm">
-                        Pick a vibe to narrow down your watch.
+                      <p className="mt-1.5 text-xs font-medium text-[#4B4F58] sm:text-sm">
+                        Describe your exact vibe with AI or tap a mood below.
                       </p>
                     </div>
                     <span className="shrink-0 rounded-lg border-2 border-[#111111] bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#111111] sm:px-2.5 sm:py-1 sm:text-xs">
@@ -1709,11 +1798,12 @@ export function DiscoveryApp({
 
                   {/* Cloudflare Workers AI — Natural-Language Vibe Search */}
                   <form
+                    ref={aiFormRef}
                     onSubmit={(e) => {
                       e.preventDefault();
                       void handleAiVibeSubmit();
                     }}
-                    className="mb-5 rounded-2xl border-2 border-[#111111] bg-white p-3.5 shadow-[3px_3px_0px_#111111] sm:mb-6 sm:p-4"
+                    className="scroll-mt-20 rounded-2xl border-2 border-[#111111] bg-white p-3.5 shadow-[3px_3px_0px_#111111] sm:p-4"
                   >
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                       <div className="relative flex-1">
@@ -1736,7 +1826,7 @@ export function DiscoveryApp({
                             }
                           }}
                           maxLength={MAX_VIBE_CHARS}
-                          placeholder='Or describe your vibe… e.g. "gritty 90s crime thriller"'
+                          placeholder='Describe your vibe... e.g. "gritty 90s thriller under 2 hrs"'
                           aria-label="Describe your movie vibe for AI recommendations"
                           aria-invalid={Boolean(aiVibeInputError)}
                           aria-describedby={aiVibeInputError ? "ai-vibe-error" : undefined}
@@ -1763,7 +1853,7 @@ export function DiscoveryApp({
                       <button
                         type="submit"
                         disabled={aiVibeLoading || !validateVibeInput(aiVibePrompt).ok}
-                        className="nb-btn inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#D0FF00] px-4 py-2.5 text-xs font-extrabold text-[#111111] disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+                        className="nb-btn nb-ai-submit inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#D0FF00] px-4 py-2.5 text-xs font-extrabold text-[#111111] disabled:cursor-not-allowed sm:text-sm"
                       >
                         <Sparkles className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
                         {aiVibeLoading ? "Matching..." : "AI Match"}
@@ -1778,25 +1868,51 @@ export function DiscoveryApp({
                         {aiVibeInputError}
                       </p>
                     )}
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] font-bold text-[#4B4F58]">Try:</span>
-                      {[
-                        "Mind-bending Korean thriller from the 2010s",
-                        "Cozy family animation under 95 min",
-                        "Hidden-gem heist comedy with friends",
-                      ].map((example) => (
-                        <button
-                          key={example}
-                          type="button"
-                          disabled={aiVibeLoading}
-                          onClick={() => void handleAiVibeSubmit(example)}
-                          className="max-w-full rounded-lg border border-[#111111]/30 bg-[#FAFBF7] px-2 py-0.5 text-left text-[11px] font-bold text-[#111111] transition hover:border-[#111111] hover:bg-[#D0FF00] disabled:opacity-50"
-                        >
-                          {example}
-                        </button>
-                      ))}
+                    <div className="mt-3">
+                      <span className="mb-2 block text-[11px] font-extrabold uppercase tracking-wider text-[#4B4F58]">
+                        TRY AN EXAMPLE:
+                      </span>
+                      <div className="flex w-full flex-col gap-2">
+                        {[
+                          "Mind-bending Korean thriller from the 2010s",
+                          "Cozy family animation under 95 min",
+                          "Hidden-gem heist comedy with friends",
+                        ].map((example) => (
+                          <button
+                            key={example}
+                            type="button"
+                            disabled={aiVibeLoading}
+                            onClick={() => void handleAiVibeSubmit(example)}
+                            className="flex w-full items-center justify-between gap-2 rounded-xl border-2 border-[#111111]/25 bg-[#FAFBF7] px-3 py-2 text-left text-xs font-bold text-[#111111] transition hover:border-[#111111] hover:bg-[#D0FF00] disabled:opacity-50"
+                          >
+                            <span className="min-w-0 flex-1 leading-snug">{example}</span>
+                            <ArrowUpRight
+                              className="h-3.5 w-3.5 shrink-0 stroke-[2.5] text-[#4B4F58]"
+                              aria-hidden="true"
+                            />
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </form>
+
+                  {/* Centered Neo-Brutalist OR Divider */}
+                  <div className="relative my-5 flex items-center justify-center">
+                    <div className="h-[2px] w-full bg-[#111111]/20" aria-hidden="true" />
+                    <span className="absolute rounded-full border-2 border-[#111111] bg-[#FAFBF7] px-3.5 py-0.5 text-[11px] font-extrabold uppercase tracking-widest text-[#111111] shadow-[2px_2px_0px_#111111]">
+                      OR
+                    </span>
+                  </div>
+
+                  {/* Step 1 Mood Grid Section Header */}
+                  <div className="mb-3.5 text-left">
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#4B4F58]">
+                      STEP 1 OF 3 · ZERO TYPING
+                    </p>
+                    <h2 className="mt-0.5 font-display text-xl uppercase leading-tight text-[#111111] sm:text-2xl">
+                      Pick a mood to start
+                    </h2>
+                  </div>
 
                   <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-4">
                     {MOOD_OPTIONS.map((mood) => {
@@ -1868,14 +1984,17 @@ export function DiscoveryApp({
               {step === 2 && (
                 <section
                   key="step-2"
-                  className="animate-step"
+                  ref={stepSectionRef}
+                  className="animate-step scroll-mt-20"
                   aria-labelledby="step-occasion-heading"
                 >
                   <div className="mb-4 flex items-start justify-between gap-2.5 sm:mb-5 sm:items-end sm:gap-3">
                     <div>
                       <h1
                         id="step-occasion-heading"
-                        className="font-display text-xl uppercase leading-tight text-[#111111] sm:text-4xl"
+                        ref={stepHeadingRef}
+                        tabIndex={-1}
+                        className="font-display text-2xl uppercase leading-tight text-[#111111] outline-none sm:text-4xl"
                       >
                         Who&apos;s watching with you?
                       </h1>
@@ -1939,7 +2058,10 @@ export function DiscoveryApp({
                   <div className="mt-5">
                     <button
                       type="button"
-                      onClick={() => setStep(1)}
+                      onClick={() => {
+                        pendingStepFocusRef.current = "step";
+                        setStep(1);
+                      }}
                       className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-[#111111]"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1953,14 +2075,17 @@ export function DiscoveryApp({
               {step === 3 && (
                 <section
                   key="step-3"
-                  className="animate-step"
+                  ref={stepSectionRef}
+                  className="animate-step scroll-mt-20"
                   aria-labelledby="step-discovery-heading"
                 >
                   <div className="mb-4 flex items-start justify-between gap-2.5 sm:mb-5 sm:items-end sm:gap-3">
                     <div>
                       <h1
                         id="step-discovery-heading"
-                        className="font-display text-xl uppercase leading-tight text-[#111111] sm:text-4xl"
+                        ref={stepHeadingRef}
+                        tabIndex={-1}
+                        className="font-display text-2xl uppercase leading-tight text-[#111111] outline-none sm:text-4xl"
                       >
                         How adventurous should we get?
                       </h1>
@@ -2189,7 +2314,10 @@ export function DiscoveryApp({
                   <div className="mt-6 flex items-stretch gap-3 sm:justify-between">
                     <button
                       type="button"
-                      onClick={() => setStep(2)}
+                      onClick={() => {
+                        pendingStepFocusRef.current = "step";
+                        setStep(2);
+                      }}
                       className="nb-btn inline-flex h-14 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-white px-5 text-sm font-extrabold text-[#111111]"
                     >
                       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -2216,45 +2344,50 @@ export function DiscoveryApp({
             </main>
           ) : (
             /* RESULTS VIEW */
-            <main className="mx-auto w-full max-w-5xl px-4 pb-8 pt-12 sm:px-6 sm:pt-10 lg:px-8">
+            <main className="mx-auto w-full max-w-5xl px-4 pb-8 pt-2 sm:px-6 sm:pt-3 lg:px-8">
             <section
               key="step-results"
-              className="animate-step"
+              ref={resultsSectionRef}
+              className="animate-step scroll-mt-16"
               aria-label="Movie recommendations"
             >
-              <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold">
+              <div className="mb-2.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold sm:text-xs">
                     {isSimilarView ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[#111111] bg-[#111111] px-3 py-1 text-[#D0FF00]">
-                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="inline-flex items-center gap-1 rounded-lg border-2 border-[#111111] bg-[#111111] px-2.5 py-0.5 text-[#D0FF00]">
+                        <Sparkles className="h-3 w-3" aria-hidden="true" />
                         SAME-VIBE SPOTLIGHT
                       </span>
                     ) : activeAiPrompt !== null ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[#111111] bg-[#D0FF00] px-3 py-1 text-[#111111]">
-                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="inline-flex items-center gap-1 rounded-lg border-2 border-[#111111] bg-[#D0FF00] px-2.5 py-0.5 text-[#111111]">
+                        <Sparkles className="h-3 w-3" aria-hidden="true" />
                         AI Vibe Match
                       </span>
                     ) : (
                       <>
-                        <span className="rounded-lg border-2 border-[#111111] bg-[#D0FF00] px-3 py-1 text-[#111111]">
+                        <span className="rounded-lg border-2 border-[#111111] bg-[#D0FF00] px-2.5 py-0.5 text-[#111111]">
                           {selectedMood.label}
                         </span>
-                        <span className="rounded-lg border-2 border-[#111111] bg-white px-3 py-1 text-[#111111]">
+                        <span className="rounded-lg border-2 border-[#111111] bg-white px-2.5 py-0.5 text-[#111111]">
                           {selectedOccasion.label}
                         </span>
-                        <span className="rounded-lg border-2 border-[#111111] bg-[#00BCC8] px-3 py-1 text-[#111111]">
+                        <span className="rounded-lg border-2 border-[#111111] bg-[#00BCC8] px-2.5 py-0.5 text-[#111111]">
                           {selectedDiscovery.label}
                         </span>
                         {prefs.format && prefs.format !== "movies" && (
-                          <span className="rounded-lg border-2 border-[#111111] bg-[#FF5C8D] px-3 py-1 text-white">
+                          <span className="rounded-lg border-2 border-[#111111] bg-[#FF5C8D] px-2.5 py-0.5 text-white">
                             {FORMAT_OPTIONS.find((f) => f.id === prefs.format)?.label}
                           </span>
                         )}
                       </>
                     )}
                   </div>
-                  <h1 className="mt-3 font-display text-2xl uppercase leading-tight text-[#111111] sm:text-4xl">
+                  <h1
+                    ref={resultsHeadingRef}
+                    tabIndex={-1}
+                    className="mt-1.5 font-display text-xl uppercase leading-tight text-[#111111] outline-none sm:text-3xl"
+                  >
                     {isSimilarView && similarAnchor
                       ? `More Like ${similarAnchor.title}`
                       : "Tonight's Best Match"}
@@ -2262,7 +2395,7 @@ export function DiscoveryApp({
                 </div>
 
                 <div
-                  className={`grid w-full gap-2 sm:flex sm:w-auto sm:items-center sm:gap-2.5 ${
+                  className={`grid w-full shrink-0 gap-2 sm:flex sm:w-auto sm:items-center sm:gap-2 ${
                     isSimilarView
                       ? "grid-cols-[1.4fr_1fr]"
                       : "grid-cols-[1.25fr_1fr_0.9fr]"
@@ -2278,7 +2411,7 @@ export function DiscoveryApp({
                         type="button"
                         onClick={handleFindAnother}
                         disabled={disabled}
-                        className={`nb-btn inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-extrabold text-[#111111] disabled:cursor-not-allowed disabled:opacity-60 sm:h-auto sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm ${
+                        className={`nb-btn inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-extrabold text-[#111111] disabled:cursor-not-allowed disabled:opacity-60 sm:gap-2 sm:px-3.5 sm:text-sm ${
                           isSimilarView ? "bg-[#D0FF00]" : "bg-[#00BCC8]"
                         }`}
                       >
@@ -2298,12 +2431,10 @@ export function DiscoveryApp({
                       <button
                         type="button"
                         onClick={() => {
+                          pendingStepFocusRef.current = "edit_vibe";
                           setStep(1);
-                          if (typeof window !== "undefined") {
-                            window.scrollTo({ top: 0, behavior: "smooth" });
-                          }
                         }}
-                        className="nb-btn inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-2.5 text-xs font-extrabold text-[#111111] sm:h-auto sm:px-4 sm:py-2.5 sm:text-sm"
+                        className="nb-btn inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-2.5 text-xs font-extrabold text-[#111111] sm:px-3.5 sm:text-sm"
                       >
                         <Sparkles
                           className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4"
@@ -2315,9 +2446,10 @@ export function DiscoveryApp({
                       <button
                         type="button"
                         onClick={() => {
+                          pendingStepFocusRef.current = "step";
                           setStep(3);
                         }}
-                        className="nb-btn inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-2.5 text-xs font-extrabold text-[#111111] sm:h-auto sm:px-4 sm:py-2.5 sm:text-sm"
+                        className="nb-btn inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-2.5 text-xs font-extrabold text-[#111111] sm:px-3.5 sm:text-sm"
                       >
                         <SlidersHorizontal
                           className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4"
@@ -2330,7 +2462,7 @@ export function DiscoveryApp({
                   <button
                     type="button"
                     onClick={handleResetAllSettings}
-                    className="nb-btn inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-2.5 text-xs font-extrabold text-[#111111] hover:bg-[#FF5C8D] hover:text-white sm:h-auto sm:px-4 sm:py-2.5 sm:text-sm"
+                    className="nb-btn inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-2.5 text-xs font-extrabold text-[#111111] hover:bg-[#FF5C8D] hover:text-white sm:px-3.5 sm:text-sm"
                   >
                     <RotateCcw className="h-3.5 w-3.5 shrink-0 stroke-[2.5] sm:h-4 sm:w-4" aria-hidden="true" />
                     Reset
@@ -2396,18 +2528,18 @@ export function DiscoveryApp({
 
               {/* Notices */}
               {!isSimilarView && (aiVibeSummary || relaxationNotice || apiNotice) && !activeLoading && (
-                <div className="mb-5 space-y-2">
+                <div className="my-2.5 space-y-2">
                   {aiVibeSummary && (
-                    <div className="flex items-center justify-between gap-2.5 rounded-2xl border-2 border-[#111111] bg-[#D0FF00]/45 px-4 py-2.5 text-xs font-bold text-[#111111] sm:text-sm">
-                      <span className="inline-flex items-center gap-2">
-                        <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>Matched for: {aiVibeSummary}</span>
+                    <div className="flex items-center justify-between gap-2 rounded-xl border-2 border-[#111111] bg-[#D0FF00]/45 px-3 py-1.5 text-xs font-bold text-[#111111]">
+                      <span className="inline-flex min-w-0 items-center gap-2">
+                        <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">Matched for: {aiVibeSummary}</span>
                       </span>
                       <button
                         type="button"
                         onClick={() => setAiVibeSummary(null)}
                         aria-label="Dismiss AI vibe summary"
-                        className="rounded-lg p-1 hover:bg-[#111111]/10"
+                        className="shrink-0 rounded-lg p-1 hover:bg-[#111111]/10"
                       >
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -2477,10 +2609,8 @@ export function DiscoveryApp({
                             <button
                               type="button"
                               onClick={() => {
+                                pendingStepFocusRef.current = activeAiPrompt ? "edit_vibe" : "step";
                                 setStep(activeAiPrompt ? 1 : 3);
-                                if (typeof window !== "undefined") {
-                                  window.scrollTo({ top: 0, behavior: "smooth" });
-                                }
                               }}
                               className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-[#FAFBF7] px-3 py-1.5 text-xs font-extrabold text-[#111111]"
                             >
@@ -2530,6 +2660,7 @@ export function DiscoveryApp({
                       type="button"
                       onClick={() => {
                         setAiVibeApiError(null);
+                        pendingStepFocusRef.current = "edit_vibe";
                         setStep(1);
                       }}
                       className="nb-btn inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-extrabold text-[#111111]"
@@ -2608,6 +2739,8 @@ export function DiscoveryApp({
                         <MovieResultCard
                           movie={activeMovies[0]}
                           isSaved={savedIdSet.has(activeMovies[0].id)}
+                          isPulsing={pulsingMovieId === activeMovies[0].id}
+                          focusTitleOnMount={swappedMovieId === activeMovies[0].id}
                           onWatched={handleWatched}
                           onNotInterested={handleNotInterested}
                           onMoreLikeThis={handleMoreLikeThis}
@@ -2636,6 +2769,8 @@ export function DiscoveryApp({
                         <MovieResultCard
                           movie={activeMovies[0]}
                           isSaved={savedIdSet.has(activeMovies[0].id)}
+                          isPulsing={pulsingMovieId === activeMovies[0].id}
+                          focusTitleOnMount={swappedMovieId === activeMovies[0].id}
                           onWatched={handleWatched}
                           onNotInterested={handleNotInterested}
                           onMoreLikeThis={handleMoreLikeThis}
@@ -2666,6 +2801,8 @@ export function DiscoveryApp({
                               <MovieResultCard
                                 movie={movie}
                                 isSaved={savedIdSet.has(movie.id)}
+                                isPulsing={pulsingMovieId === movie.id}
+                                focusTitleOnMount={swappedMovieId === movie.id}
                                 onWatched={handleWatched}
                                 onNotInterested={handleNotInterested}
                                 onMoreLikeThis={handleMoreLikeThis}

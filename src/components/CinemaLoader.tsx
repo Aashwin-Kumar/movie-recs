@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Clapperboard, Film, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 
 const STATUS_LINES = [
   "Scanning movies for your vibe...",
@@ -33,85 +33,76 @@ export function CinemaLoader({
       role="status"
       aria-busy="true"
       aria-label="Finding movie recommendations"
-      className="relative pt-3.5"
+      className="relative pt-2.5"
     >
       {/* Neo-brutalist top folder tab */}
       <div
         aria-hidden="true"
-        className="absolute left-6 top-0 h-5 w-32 rounded-t-xl border-[3px] border-b-0 border-[#111111] bg-[#D0FF00]"
+        className="absolute left-6 top-0 h-4 w-28 rounded-t-xl border-[3px] border-b-0 border-[#111111] bg-[#D0FF00]"
       />
 
-      <div className="nb-card-lg relative overflow-hidden rounded-3xl bg-white px-6 py-10 text-center sm:py-14">
-        {/* Top gliding cinema filmstrip */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-6 overflow-hidden border-b-2 border-[#111111] bg-[#111111]"
-        >
-          <div className="animate-filmstrip flex w-[200%] items-center gap-3 px-2 pt-1.5">
-            {Array.from({ length: 32 }).map((_, i) => (
-              <span
-                key={i}
-                className={`h-3 w-9 shrink-0 rounded-xs ${
-                  i % 3 === 0
-                    ? "bg-[#D0FF00]"
-                    : i % 3 === 1
-                    ? "bg-[#00BCC8]"
-                    : "bg-[#FF5C8D]"
-                }`}
-              />
-            ))}
+      <div className="nb-card-lg relative min-h-[380px] overflow-hidden rounded-3xl bg-white p-3.5 sm:min-h-[395px] sm:p-4 lg:p-5">
+        {/* Card top status header */}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-2 rounded-full border-2 border-[#111111] bg-[#D0FF00] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#111111]">
+            <Sparkles className="h-3.5 w-3.5 animate-pulse" aria-hidden="true" />
+            <span>
+              {mode === "similar" && anchorTitle
+                ? `Matching ${anchorTitle}`
+                : "Finding your #1 match"}
+            </span>
+          </div>
+          <span className="h-7 w-20 rounded-full border-2 border-[#111111]/20 nb-skeleton-shimmer" />
+        </div>
+
+        {/* Mobile compact 2-column skeleton matching #1 MATCH card */}
+        <div className="flex flex-col gap-3 md:hidden">
+          <div className="flex items-start gap-3">
+            <div className="nb-skeleton-shimmer aspect-[2/3] w-[92px] shrink-0 rounded-lg border-2 border-[#111111]/20 sm:w-[108px]" />
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <div className="nb-skeleton-shimmer h-6 w-4/5 rounded-lg" />
+              <div className="nb-skeleton-shimmer h-4 w-2/3 rounded-lg" />
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                <span className="nb-skeleton-shimmer h-5 w-12 rounded-md" />
+                <span className="nb-skeleton-shimmer h-5 w-16 rounded-md" />
+                <span className="nb-skeleton-shimmer h-5 w-14 rounded-md" />
+              </div>
+            </div>
+          </div>
+          <div className="nb-skeleton-shimmer h-16 w-full rounded-xl border-2 border-[#111111]/15" />
+          <div className="nb-skeleton-shimmer h-10 w-full rounded-lg" />
+          <div className="grid grid-cols-2 gap-2">
+            <div className="nb-skeleton-shimmer h-9 rounded-xl" />
+            <div className="nb-skeleton-shimmer h-9 rounded-xl" />
+          </div>
+          <div className="flex gap-2">
+            <div className="nb-skeleton-shimmer h-10 flex-1 rounded-xl" />
+            <div className="nb-skeleton-shimmer h-10 w-24 rounded-xl" />
           </div>
         </div>
 
-        {/* Playful bouncing 3-poster mini deck */}
-        <div
-          aria-hidden="true"
-          className="mt-4 flex items-center justify-center gap-3 sm:gap-4"
-        >
-          <div
-            className="animate-ticket flex h-20 w-14 flex-col items-center justify-center rounded-xl border-[2.5px] border-[#111111] bg-[#00BCC8] shadow-[3px_3px_0px_#111111]"
-            style={
-              {
-                "--ticket-rot": "-7deg",
-                animationDelay: "0ms",
-              } as React.CSSProperties
-            }
-          >
-            <Film className="h-6 w-6 stroke-[2.5] text-[#111111]" />
-          </div>
-
-          <div
-            className="animate-ticket flex h-24 w-16 flex-col items-center justify-center rounded-xl border-[2.5px] border-[#111111] bg-[#D0FF00] shadow-[4px_4px_0px_#111111]"
-            style={
-              {
-                "--ticket-rot": "0deg",
-                animationDelay: "150ms",
-              } as React.CSSProperties
-            }
-          >
-            <Clapperboard className="h-7 w-7 stroke-[2.5] text-[#111111]" />
-          </div>
-
-          <div
-            className="animate-ticket flex h-20 w-14 flex-col items-center justify-center rounded-xl border-[2.5px] border-[#111111] bg-[#FF5C8D] shadow-[3px_3px_0px_#111111]"
-            style={
-              {
-                "--ticket-rot": "7deg",
-                animationDelay: "300ms",
-              } as React.CSSProperties
-            }
-          >
-            <Sparkles className="h-6 w-6 stroke-[2.5] text-white" />
+        {/* Desktop 2-column skeleton matching #1 MATCH card */}
+        <div className="hidden gap-5 md:grid md:grid-cols-[200px_1fr] md:items-stretch lg:grid-cols-[215px_1fr]">
+          <div className="nb-skeleton-shimmer aspect-[2/3] max-h-[300px] w-full rounded-2xl border-2 border-[#111111]/20" />
+          <div className="flex min-w-0 flex-col gap-2.5">
+            <div className="nb-skeleton-shimmer h-8 w-3/5 rounded-xl" />
+            <div className="flex flex-wrap gap-2">
+              <span className="nb-skeleton-shimmer h-6 w-14 rounded-lg" />
+              <span className="nb-skeleton-shimmer h-6 w-16 rounded-lg" />
+              <span className="nb-skeleton-shimmer h-6 w-20 rounded-lg" />
+              <span className="nb-skeleton-shimmer h-6 w-16 rounded-lg" />
+            </div>
+            <div className="nb-skeleton-shimmer h-20 w-full rounded-2xl border-2 border-[#111111]/15" />
+            <div className="nb-skeleton-shimmer h-12 w-full rounded-xl" />
+            <div className="mt-auto flex gap-2.5 pt-1">
+              <span className="nb-skeleton-shimmer h-10 w-36 rounded-xl" />
+              <span className="nb-skeleton-shimmer h-10 w-28 rounded-xl" />
+              <span className="nb-skeleton-shimmer h-10 w-32 rounded-xl" />
+            </div>
           </div>
         </div>
 
-        <h2 className="mt-7 font-display text-2xl uppercase tracking-tight text-[#111111] sm:text-3xl">
-          {mode === "similar" && anchorTitle
-            ? `Finding a match like ${anchorTitle}`
-            : "Picking your movies..."}
-        </h2>
-
-        <p className="mt-2 text-sm font-bold text-[#4B4F58]">
+        <p className="mt-3 text-center text-xs font-extrabold uppercase tracking-wider text-[#4B4F58]">
           {STATUS_LINES[lineIdx]}
         </p>
       </div>

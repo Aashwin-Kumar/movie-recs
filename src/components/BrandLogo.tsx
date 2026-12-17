@@ -66,21 +66,16 @@ export function BrandLogoLockup({ onDark = false }: BrandLogoLockupProps) {
     <span className="inline-flex min-w-0 items-center gap-1.5 sm:gap-2.5">
       <BrandLogoMark onDark={onDark} size="header" />
       <span
-        className={`truncate whitespace-nowrap font-sans text-[13px] font-black leading-none tracking-tight select-none min-[390px]:text-[15px] sm:hidden ${textColor}`}
+        className={`flex min-w-0 flex-col items-start justify-center select-none ${textColor}`}
       >
-        FilmRecommender
-      </span>
-      <span
-        className={`hidden min-w-0 flex-col items-start justify-center select-none sm:flex ${textColor}`}
-      >
-        <span className="inline-flex items-baseline gap-1 font-display text-[22px] uppercase leading-[0.88] tracking-tight md:text-[24px]">
+        <span className="inline-flex items-baseline gap-0.5 font-display text-[17px] uppercase leading-[0.88] tracking-tight sm:gap-1 sm:text-[22px] md:text-[24px]">
           <span>FILM</span>
           <span
             aria-hidden="true"
-            className="inline-block h-2 w-2 rounded-[2px] border border-[#111111] bg-[#D0FF00]"
+            className="inline-block h-1.5 w-1.5 rounded-[2px] border border-[#111111] bg-[#D0FF00] sm:h-2 sm:w-2"
           />
         </span>
-        <span className="mt-[3px] block font-sans text-[12px] font-extrabold lowercase leading-none tracking-[0.025em] md:text-[13px]">
+        <span className="mt-[2px] block font-sans text-[10px] font-extrabold lowercase leading-none tracking-[0.02em] sm:mt-[3px] sm:text-[12px] sm:tracking-[0.025em] md:text-[13px]">
           recommender
         </span>
       </span>

@@ -290,8 +290,13 @@ html[data-theme="dark"] .border-\[\#111111\] {
 }
 
 html[data-theme="dark"] .border-\[\#111111\]\/15,
-html[data-theme="dark"] .border-\[\#111111\]\/20 {
-  border-color: rgba(243, 245, 252, 0.16) !important;
+html[data-theme="dark"] .border-\[\#111111\]\/20,
+html[data-theme="dark"] .border-\[\#111111\]\/25 {
+  border-color: rgba(243, 245, 252, 0.18) !important;
+}
+
+html[data-theme="dark"] .bg-\[\#111111\]\/20 {
+  background-color: rgba(243, 245, 252, 0.22) !important;
 }
 
 /* Theme-aware Neo-Brutalist accent swatches (tabs & icon boxes) */
@@ -818,13 +823,113 @@ html[data-theme="dark"] input {
   color: #f3f5fc;
 }
 
+/* AI Vibe Submit Button disabled crisp contrast */
+.nb-ai-submit:disabled {
+  background-color: #e4e6ed !important;
+  color: #555966 !important;
+  border-color: #9ba0ae !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+html[data-theme="dark"] .nb-ai-submit:disabled {
+  background-color: #202434 !important;
+  color: #7c849d !important;
+  border-color: #363c54 !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+}
+
+/* Action-driven entrance, pulse, shimmer & micro-feedback animations */
+@keyframes cardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.nb-card-enter {
+  animation: cardEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes limeRingPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(208, 255, 0, 0.9), 4px 4px 0px #111111;
+  }
+  45% {
+    box-shadow: 0 0 0 6px rgba(208, 255, 0, 0.55), 4px 4px 0px #111111;
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(208, 255, 0, 0), 4px 4px 0px #111111;
+  }
+}
+
+.nb-card-pulse {
+  animation: limeRingPulse 600ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+@keyframes microBounce {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.nb-micro-bounce {
+  animation: microBounce 240ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+@keyframes shimmerSlide {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.nb-skeleton-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    rgba(17, 17, 17, 0.06) 25%,
+    rgba(208, 255, 0, 0.28) 50%,
+    rgba(17, 17, 17, 0.06) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmerSlide 1.3s ease-in-out infinite;
+}
+
+html[data-theme="dark"] .nb-skeleton-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.05) 25%,
+    rgba(208, 255, 0, 0.16) 50%,
+    rgba(255, 255, 255, 0.05) 75%
+  );
+  background-size: 200% 100%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-step,
   .animate-ticket,
   .animate-filmstrip,
+  .nb-card-enter,
+  .nb-card-pulse,
+  .nb-micro-bounce,
+  .nb-skeleton-shimmer,
   .theme-star-1,
   .theme-star-2 {
-    animation: none;
+    animation: none !important;
   }
   *,
   *::before,
