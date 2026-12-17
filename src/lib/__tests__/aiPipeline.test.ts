@@ -693,3 +693,120 @@ test("Audit Rule 5: Dead-end prompt runs controlled relaxation while preserving 
     );
   }
 });
+
+test("Non-English Heist Prompt: extracts spoken 'under two hours', non-en, Crime, keyword 10051, and blocks LLM filter hallucinations", async () => {
+  const prompt =
+    "Give me a non-English heist movie that's easy to follow and under two hours.";
+  const constraints = extractHardPromptConstraints(prompt);
+
+  assert.equal(constraints.language, "non-en");
+  assert.equal(constraints.max_runtime, 120);
+  assert.deepEqual(constraints.genres, ["Crime"]);
+  assert.ok(constraints.keyword_ids?.includes(10051));
+  assert.equal(constraints.year_min, null);
+  assert.equal(constraints.year_max, null);
+  assert.equal(constraints.max_certification, null);
+  assert.deepEqual(constraints.excluded_genres, []);
+
+  // Even if LLM hallucinates unprompted year_min: 2000, PG-13, or Thriller genre,
+  // deterministic constraints override it and reject My Fault (Romance/Thriller) & Rivals is kept/classic Rififi passes.
+  let discoveredFilters: unknown = null;
+  const result = await runDeterministicAiPipeline(prompt, {
+    deps: {
+      callLlm: async () => ({
+        vibe_summary: "Crisp international heist capers with fast pacing under two hours.",
+        filters: {
+          year_min: 2000,
+          year_max: null,
+          max_runtime: 120,
+          language: "non-en",
+          genres: ["Thriller", "Crime"],
+          excluded_genres: ["Horror", "Romance"],
+          family_friendly: false,
+          max_certification: "PG-13",
+          min_rating: 5.5,
+          hidden_gem: false,
+        },
+        candidates: [
+          {
+            title: "My Fault",
+            year: 2023,
+            why: "Teen drama erroneously suggested by LLM.",
+          },
+          {
+            title: "Rififi",
+            year: 1955,
+            why: "Jules Dassin's sleek French jewelry-heist blueprint centers on a breathless, wordless thirty-minute vault break-in.",
+          },
+        ],
+      }),
+      searchCandidate: async (title) => {
+        if (title === "My Fault") {
+          return makeMovie({
+            id: 1010581,
+            title: "My Fault",
+            releaseYear: 2023,
+            language: "es",
+            runtime: 116,
+            genres: ["Drama", "Romance", "Thriller"],
+            genreIds: [18, 10749, 53],
+          });
+        }
+        if (title === "Rififi") {
+          return makeMovie({
+            id: 11430,
+            title: "Rififi",
+            releaseYear: 1955,
+            language: "fr",
+            runtime: 118,
+            genres: ["Crime", "Drama"],
+            genreIds: [80, 18],
+            certification: "NR",
+          });
+        }
+        return null;
+      },
+      discoverFallback: async (filters) => {
+        discoveredFilters = filters;
+        return [
+          makeMovie({
+            id: 625064,
+            title: "The Heist of the Century",
+            releaseYear: 2020,
+            language: "es",
+            runtime: 114,
+            genres: ["Crime", "Comedy", "Drama"],
+            genreIds: [80, 35, 18],
+            overview:
+              "In 2006, a ragtag Argentine crew tunnels into a Buenos Aires bank with toy guns and an audacious getaway.",
+          }),
+          makeMovie({
+            id: 24382,
+            title: "Big Deal on Madonna Street",
+            releaseYear: 1958,
+            language: "it",
+            runtime: 106,
+            genres: ["Comedy", "Crime"],
+            genreIds: [35, 80],
+            overview:
+              "Bumbling Rome thieves plot an elaborate pawnshop burglary with an unforgettable string of comic mishaps.",
+          }),
+        ];
+      },
+      enrichMovies: async (movies) => movies,
+    },
+  });
+
+  assert.equal(result.ok, true);
+  assert.ok(discoveredFilters !== null);
+  if (result.ok) {
+    assert.equal(result.filters.year_min, null);
+    assert.equal(result.filters.max_certification, null);
+    assert.deepEqual(result.filters.genres, ["Crime"]);
+    assert.equal(result.recommendations.length, 3);
+    assert.deepEqual(
+      result.recommendations.map((m) => m.title),
+      ["Rififi", "The Heist of the Century", "Big Deal on Madonna Street"]
+    );
+  }
+});

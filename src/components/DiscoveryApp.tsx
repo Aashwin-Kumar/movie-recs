@@ -27,6 +27,8 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sun,
+  ThumbsDown,
+  ThumbsUp,
   TrendingUp,
   User,
   Users,
@@ -60,6 +62,16 @@ import {
 } from "@/lib/taxonomy";
 import { MAX_VIBE_CHARS, validateVibeInput } from "@/lib/inputGate";
 import { AI_PIPELINE_ERROR_MESSAGE } from "@/lib/aiPipeline";
+import {
+  AI_MISS_REASON_LABELS,
+  buildUserPreferenceHints,
+  loadAiFeedback,
+  recordAiFeedback,
+  type AiFeedbackEntry,
+  type AiFeedbackRating,
+  type AiMissReason,
+} from "@/lib/aiFeedback";
+import { getRefreshPacingState } from "@/lib/refreshGuard";
 import {
   EMPTY_USER_STATE,
   addRejectedMovie,
@@ -201,6 +213,20 @@ export function DiscoveryApp({
   const [aiVibeInputError, setAiVibeInputError] = useState<string | null>(null);
   const [aiVibeApiError, setAiVibeApiError] = useState<string | null>(null);
   const [activeAiPrompt, setActiveAiPrompt] = useState<string | null>(null);
+  const [lastAiRequestId, setLastAiRequestId] = useState<string | null>(null);
+  const [lastAiFilters, setLastAiFilters] = useState<unknown>(null);
+
+  // AI Feedback loop & Anti-Rabbit-Hole refresh pacing state
+  const [feedbackEntries, setFeedbackEntries] = useState<AiFeedbackEntry[]>([]);
+  const [currentSlateFeedback, setCurrentSlateFeedback] = useState<{
+    rating: AiFeedbackRating;
+    missReason?: AiMissReason;
+  } | null>(null);
+  const [showMissReasons, setShowMissReasons] = useState(false);
+  const [vibeRefreshCount, setVibeRefreshCount] = useState(0);
+  const [slateHistory, setSlateHistory] = useState<RecommendedMovie[][]>([]);
+  const [activeSlateIndex, setActiveSlateIndex] = useState(0);
+  const aiInputRef = useRef<HTMLInputElement | null>(null);
 
   // Non-destructive "More Like This" tab state (renders in the exact same 3-card location)
   const [activeResultTab, setActiveResultTab] = useState<"main" | "similar">(
@@ -229,6 +255,7 @@ export function DiscoveryApp({
   useEffect(() => {
     const loaded = loadUserState();
     setUserState(loaded);
+    setFeedbackEntries(loadAiFeedback());
     if (loaded.lastPreferences) {
       const savedFormat = loaded.lastPreferences.format as string | undefined;
       const normalizedFormat =
@@ -297,7 +324,14 @@ export function DiscoveryApp({
 
       if (resetShown) {
         shownIdsRef.current = [];
+        setVibeRefreshCount(0);
+        setSlateHistory([]);
+        setActiveSlateIndex(0);
       }
+      setCurrentSlateFeedback(null);
+      setShowMissReasons(false);
+      setLastAiRequestId(null);
+      setLastAiFilters(null);
       if (incrementSeed) {
         seedRef.current += 1;
       }
@@ -380,6 +414,16 @@ export function DiscoveryApp({
         positiveInSlateRef.current.clear();
 
         setResults(data.recommendations);
+        if (resetShown) {
+          setSlateHistory([data.recommendations]);
+          setActiveSlateIndex(0);
+        } else {
+          setSlateHistory((prev) => {
+            const next = [...prev, data.recommendations];
+            setActiveSlateIndex(next.length - 1);
+            return next;
+          });
+        }
         setRelaxationNotice(data.relaxationNotice);
         setApiNotice(data.apiNotice);
 
@@ -411,6 +455,16 @@ export function DiscoveryApp({
         positiveInSlateRef.current.clear();
 
         setResults(offline.recommendations);
+        if (resetShown) {
+          setSlateHistory([offline.recommendations]);
+          setActiveSlateIndex(0);
+        } else {
+          setSlateHistory((prev) => {
+            const next = [...prev, offline.recommendations];
+            setActiveSlateIndex(next.length - 1);
+            return next;
+          });
+        }
         setRelaxationNotice(offline.relaxationNotice);
         setApiNotice(
           "You appear to be offline or the API timed out. Showing instant local recommendations."
@@ -837,6 +891,17 @@ export function DiscoveryApp({
       }
     }
 
+    const pacing = getRefreshPacingState(vibeRefreshCount);
+    if (!pacing.canRefresh) {
+      showToast(
+        "Compare your explored sets below or tap Pick One For Me to break the tie."
+      );
+      return;
+    }
+
+    const nextRefreshCount = vibeRefreshCount + 1;
+    setVibeRefreshCount(nextRefreshCount);
+
     if (activeAiPrompt) {
       void handleAiVibeSubmit(activeAiPrompt, {
         isRefresh: true,
@@ -851,6 +916,59 @@ export function DiscoveryApp({
       resetShown: false,
       incrementSeed: true,
     });
+  };
+
+  const handleSubmitAiFeedback = (
+    rating: AiFeedbackRating,
+    missReason?: AiMissReason
+  ) => {
+    if (!activeAiPrompt || activeMovies.length === 0) return;
+
+    const payload = {
+      prompt: activeAiPrompt,
+      rating,
+      missReason,
+      movieIds: activeMovies.map((m) => m.id),
+      movieTitles: activeMovies.map((m) => m.title),
+      genres: Array.from(new Set(activeMovies.flatMap((m) => m.genres))).slice(0, 6),
+    };
+
+    const updated = recordAiFeedback(payload);
+    setFeedbackEntries(updated);
+    setCurrentSlateFeedback({ rating, missReason });
+    setShowMissReasons(false);
+
+    // Fire-and-forget structured telemetry to /api/ai-feedback
+    void fetch("/api/ai-feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...payload,
+        filters: lastAiFilters,
+        requestId: lastAiRequestId,
+      }),
+    }).catch(() => {
+      // Non-blocking telemetry
+    });
+
+    showToast("Feedback saved. Luma will tune future picks to your taste.");
+  };
+
+  const handlePickOneForMe = () => {
+    const pool =
+      slateHistory.length > 0
+        ? slateHistory.flat()
+        : activeMovies;
+    if (pool.length === 0) return;
+
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    // Switch to the set containing the chosen movie so the user can watch its trailer immediately
+    const setIdx = slateHistory.findIndex((s) => s.some((m) => m.id === pick.id));
+    if (setIdx >= 0) {
+      setActiveSlateIndex(setIdx);
+      setResults(slateHistory[setIdx]);
+    }
+    showToast(`Luma picked "${pick.title}" (${pick.releaseYear}) for tonight!`);
   };
 
   const handleWatched = (movie: RecommendedMovie) => {
@@ -999,7 +1117,16 @@ export function DiscoveryApp({
     if (!opts?.isRefresh && gate.normalized !== activeAiPrompt) {
       aiShownIdsRef.current = [];
       aiShownTitlesRef.current = [];
+      setVibeRefreshCount(0);
+      setSlateHistory([]);
+      setActiveSlateIndex(0);
+    } else if (!opts?.isRefresh) {
+      setVibeRefreshCount(0);
+      setSlateHistory([]);
+      setActiveSlateIndex(0);
     }
+    setCurrentSlateFeedback(null);
+    setShowMissReasons(false);
     setActiveAiPrompt(gate.normalized);
 
     const browserRegion =
@@ -1033,6 +1160,8 @@ export function DiscoveryApp({
     setApiNotice(null);
 
     try {
+      const preferenceHints = buildUserPreferenceHints(feedbackEntries);
+
       const res = await fetch("/api/ai-vibe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1040,11 +1169,14 @@ export function DiscoveryApp({
           prompt: gate.normalized,
           excludeTmdbIds,
           excludeTitles,
+          preferenceHints,
           region: browserRegion,
         }),
       });
 
       const data = (await res.json().catch(() => null)) as {
+        requestId?: string;
+        filters?: unknown;
         vibe_summary?: string;
         summary?: string;
         recommendations?: RecommendedMovie[];
@@ -1061,6 +1193,18 @@ export function DiscoveryApp({
       }
 
       setResults(data.recommendations);
+      setLastAiRequestId(data.requestId ?? null);
+      setLastAiFilters(data.filters ?? null);
+      if (opts?.isRefresh) {
+        setSlateHistory((prev) => {
+          const next = [...prev, data.recommendations!];
+          setActiveSlateIndex(next.length - 1);
+          return next;
+        });
+      } else {
+        setSlateHistory([data.recommendations]);
+        setActiveSlateIndex(0);
+      }
       setAiVibeSummary(data.vibe_summary ?? data.summary ?? null);
       setRelaxationNotice(data.relaxation_notice ?? null);
       setAiVibeApiError(null);
@@ -1095,6 +1239,13 @@ export function DiscoveryApp({
     setAiVibeInputError(null);
     setAiVibeApiError(null);
     setActiveAiPrompt(null);
+    setLastAiRequestId(null);
+    setLastAiFilters(null);
+    setCurrentSlateFeedback(null);
+    setShowMissReasons(false);
+    setVibeRefreshCount(0);
+    setSlateHistory([]);
+    setActiveSlateIndex(0);
     setShowFilters(false);
     setSimilarAnchor(null);
     setSimilarMovies([]);
@@ -1324,6 +1475,7 @@ export function DiscoveryApp({
                           aria-hidden="true"
                         />
                         <input
+                          ref={aiInputRef}
                           type="text"
                           value={aiVibePrompt}
                           onChange={(e) => {
@@ -1341,10 +1493,25 @@ export function DiscoveryApp({
                           aria-label="Describe your movie vibe for AI recommendations"
                           aria-invalid={Boolean(aiVibeInputError)}
                           aria-describedby={aiVibeInputError ? "ai-vibe-error" : undefined}
-                          className={`w-full rounded-xl border-2 bg-[#FAFBF7] py-2.5 pl-9 pr-3 text-xs font-semibold text-[#111111] placeholder:text-[#6B707B] focus:bg-white focus:outline-none sm:text-sm ${
+                          className={`w-full rounded-xl border-2 bg-[#FAFBF7] py-2.5 pl-9 pr-9 text-xs font-semibold text-[#111111] placeholder:text-[#6B707B] focus:bg-white focus:outline-none sm:text-sm ${
                             aiVibeInputError ? "border-[#FF5C8D]" : "border-[#111111]"
                           }`}
                         />
+                        {aiVibePrompt.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAiVibePrompt("");
+                              setAiVibeInputError(null);
+                              aiInputRef.current?.focus();
+                            }}
+                            aria-label="Clear prompt"
+                            title="Clear prompt"
+                            className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-lg text-[#4B4F58] transition hover:bg-[#111111]/10 hover:text-[#111111]"
+                          >
+                            <X className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
+                          </button>
+                        )}
                       </div>
                       <button
                         type="submit"
@@ -1846,22 +2013,30 @@ export function DiscoveryApp({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-                  <button
-                    type="button"
-                    onClick={handleFindAnother}
-                    disabled={activeLoading}
-                    className={`nb-btn inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold text-[#111111] disabled:opacity-60 sm:flex-none sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm ${
-                      isSimilarView ? "bg-[#D0FF00]" : "bg-[#00BCC8]"
-                    }`}
-                  >
-                    <RefreshCw
-                      className={`h-3.5 w-3.5 stroke-[2.5] sm:h-4 sm:w-4 ${
-                        activeLoading ? "animate-spin" : ""
-                      }`}
-                      aria-hidden="true"
-                    />
-                    {isSimilarView ? "Next Similar Pick" : "Refresh All 3"}
-                  </button>
+                  {(() => {
+                    const pacing = getRefreshPacingState(vibeRefreshCount);
+                    const disabled = isSimilarView
+                      ? activeLoading
+                      : activeLoading || !pacing.canRefresh;
+                    return (
+                      <button
+                        type="button"
+                        onClick={handleFindAnother}
+                        disabled={disabled}
+                        className={`nb-btn inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold text-[#111111] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm ${
+                          isSimilarView ? "bg-[#D0FF00]" : "bg-[#00BCC8]"
+                        }`}
+                      >
+                        <RefreshCw
+                          className={`h-3.5 w-3.5 stroke-[2.5] sm:h-4 sm:w-4 ${
+                            activeLoading ? "animate-spin" : ""
+                          }`}
+                          aria-hidden="true"
+                        />
+                        {isSimilarView ? "Next Similar Pick" : pacing.buttonLabel}
+                      </button>
+                    );
+                  })()}
 
                   {!isSimilarView &&
                     (activeAiPrompt !== null ? (
@@ -1997,6 +2172,79 @@ export function DiscoveryApp({
                   )}
                 </div>
               )}
+
+              {/* Anti-Rabbit-Hole Pacing Nudge & 0-Token Set Switcher */}
+              {!isSimilarView &&
+                !activeLoading &&
+                activeMovies.length > 0 &&
+                (() => {
+                  const pacing = getRefreshPacingState(vibeRefreshCount);
+                  if (slateHistory.length <= 1 && !pacing.nudgeMessage) return null;
+                  return (
+                    <div className="mb-5 rounded-2xl border-2 border-[#111111] bg-white p-3.5 shadow-[3px_3px_0px_#111111] sm:p-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        {slateHistory.length > 1 && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="mr-1 text-[11px] font-extrabold uppercase tracking-wider text-[#4B4F58]">
+                              Explored Sets:
+                            </span>
+                            {slateHistory.map((slate, idx) => (
+                              <button
+                                key={`set-${idx}`}
+                                type="button"
+                                onClick={() => {
+                                  setActiveSlateIndex(idx);
+                                  setResults(slate);
+                                  setCurrentSlateFeedback(null);
+                                  setShowMissReasons(false);
+                                }}
+                                className={`rounded-lg border-2 border-[#111111] px-2.5 py-1 text-xs font-extrabold transition ${
+                                  activeSlateIndex === idx
+                                    ? "bg-[#D0FF00] text-[#111111] shadow-[2px_2px_0px_#111111]"
+                                    : "bg-[#FAFBF7] text-[#111111] hover:bg-[#00BCC8]/20"
+                                }`}
+                              >
+                                Set {idx + 1}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        {pacing.stage === "paused" && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={handlePickOneForMe}
+                              className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-[#D0FF00] px-3 py-1.5 text-xs font-extrabold text-[#111111]"
+                            >
+                              <Dices className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
+                              Pick One For Me
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStep(activeAiPrompt ? 1 : 3);
+                                if (typeof window !== "undefined") {
+                                  window.scrollTo({ top: 0, behavior: "smooth" });
+                                }
+                              }}
+                              className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-[#FAFBF7] px-3 py-1.5 text-xs font-extrabold text-[#111111]"
+                            >
+                              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                              {activeAiPrompt ? "Try New Vibe" : "Adjust Filters"}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {pacing.nudgeMessage && (
+                        <p className="mt-2.5 text-xs font-semibold leading-relaxed text-[#4B4F58]">
+                          {pacing.nudgeMessage}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
 
               {/* Loading State */}
               {activeLoading && (
@@ -2165,6 +2413,81 @@ export function DiscoveryApp({
                               />
                             </div>
                           ))}
+                        </div>
+                      )}
+
+                      {/* AI Recommendation Quality Feedback Loop */}
+                      {activeAiPrompt !== null && (
+                        <div className="nb-card rounded-2xl p-4 sm:p-5">
+                          {currentSlateFeedback ? (
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#111111] sm:text-sm">
+                              <span className="inline-flex items-center gap-2">
+                                <Sparkles className="h-4 w-4 shrink-0 text-[#008C96]" aria-hidden="true" />
+                                <span>
+                                  {currentSlateFeedback.rating === "spot_on"
+                                    ? "Glad those hit the mark! Luma saved your taste signal for future recommendations."
+                                    : "Got it. Luma logged your feedback and will refine future recommendations."}
+                                </span>
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="space-y-3">
+                              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                  <p className="font-display text-sm uppercase tracking-tight text-[#111111] sm:text-base">
+                                    Did these AI picks hit the mark?
+                                  </p>
+                                  <p className="text-xs font-medium text-[#4B4F58]">
+                                    Your rating helps our AI learn what works for your movie nights.
+                                  </p>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSubmitAiFeedback("spot_on")}
+                                    className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-[#D0FF00] px-3.5 py-2 text-xs font-extrabold text-[#111111]"
+                                  >
+                                    <ThumbsUp className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
+                                    Spot on
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowMissReasons((prev) => !prev)}
+                                    className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-extrabold text-[#111111] hover:bg-[#FF5C8D] hover:text-white"
+                                  >
+                                    <ThumbsDown className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
+                                    Missed the mark
+                                  </button>
+                                </div>
+                              </div>
+
+                              {showMissReasons && (
+                                <div className="border-t-2 border-dashed border-[#111111]/15 pt-3">
+                                  <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-[#4B4F58]">
+                                    What felt off? Tap one so we improve:
+                                  </p>
+                                  <div className="flex flex-wrap gap-2">
+                                    {(
+                                      Object.entries(AI_MISS_REASON_LABELS) as Array<
+                                        [AiMissReason, string]
+                                      >
+                                    ).map(([reasonKey, label]) => (
+                                      <button
+                                        key={reasonKey}
+                                        type="button"
+                                        onClick={() =>
+                                          handleSubmitAiFeedback("missed", reasonKey)
+                                        }
+                                        className="rounded-xl border-2 border-[#111111] bg-[#FAFBF7] px-3 py-1.5 text-xs font-bold text-[#111111] transition hover:bg-[#00BCC8]"
+                                      >
+                                        {label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
                     </>

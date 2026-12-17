@@ -11,6 +11,7 @@ export async function POST(req: Request) {
     excludeTmdbIds?: unknown;
     excludeIds?: unknown;
     excludeTitles?: unknown;
+    preferenceHints?: unknown;
     region?: unknown;
   };
   try {
@@ -19,6 +20,7 @@ export async function POST(req: Request) {
       excludeTmdbIds?: unknown;
       excludeIds?: unknown;
       excludeTitles?: unknown;
+      preferenceHints?: unknown;
       region?: unknown;
     };
   } catch {
@@ -73,6 +75,13 @@ export async function POST(req: Request) {
         .slice(0, 24)
     : [];
 
+  const preferenceHints = Array.isArray(body.preferenceHints)
+    ? body.preferenceHints
+        .filter((h): h is string => typeof h === "string" && h.trim().length > 0)
+        .map((h) => h.trim().slice(0, 120))
+        .slice(0, 3)
+    : [];
+
   const cfCountry = req.headers.get("cf-ipcountry")?.trim().toUpperCase();
   const bodyRegion =
     typeof body.region === "string" && /^[A-Za-z]{2}$/.test(body.region.trim())
@@ -91,6 +100,7 @@ export async function POST(req: Request) {
   const result = await runDeterministicAiPipeline(gate.normalized, {
     excludeIds,
     excludeTitles,
+    preferenceHints,
     region,
     requestId,
   });

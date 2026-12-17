@@ -1398,7 +1398,11 @@ export interface StrictDiscoveryFilters {
   family_friendly?: boolean;
   max_certification?: "G" | "PG" | "PG-13" | null;
   seed_title?: string | null;
+  keyword_ids?: number[];
 }
+
+const NON_ENGLISH_DISCOVER_LANGUAGES =
+  "es|fr|ko|ja|hi|zh|it|de|pt|cn|da|sv|ru|ta|te|ml";
 
 const GENRE_ALIAS_TO_ID: Record<string, number> = {
   ...GENRE_NAME_TO_ID,
@@ -1553,6 +1557,13 @@ export async function discoverMoviesByStrictFilters(
     params.with_genres = genreIds.join("|");
   }
 
+  if (filters.keyword_ids && filters.keyword_ids.length > 0) {
+    params.with_keywords = filters.keyword_ids.join("|");
+    if (!filters.hidden_gem) {
+      params.sort_by = "vote_count.desc";
+    }
+  }
+
   const withoutGenreIds = new Set<number>();
   if (filters.exclude_animation === true && !genreIds.includes(16)) {
     withoutGenreIds.add(16);
@@ -1573,11 +1584,10 @@ export async function discoverMoviesByStrictFilters(
     params.without_genres = Array.from(withoutGenreIds).join(",");
   }
 
-  const hasNonEnglishSpecificLanguage =
-    Boolean(filters.language) &&
-    filters.language !== "en" &&
-    filters.language !== "non-en";
-  if (filters.language && filters.language !== "non-en") {
+  const isNonEnglishQuery = Boolean(filters.language) && filters.language !== "en";
+  if (filters.language === "non-en") {
+    params.with_original_language = NON_ENGLISH_DISCOVER_LANGUAGES;
+  } else if (filters.language) {
     params.with_original_language = filters.language;
   }
 
@@ -1590,10 +1600,10 @@ export async function discoverMoviesByStrictFilters(
   params["vote_average.gte"] = minRating.toFixed(1);
 
   if (filters.hidden_gem) {
-    params["vote_count.gte"] = hasNonEnglishSpecificLanguage ? "20" : "80";
+    params["vote_count.gte"] = isNonEnglishQuery ? "20" : "80";
     params["vote_count.lte"] = "2500";
   } else {
-    params["vote_count.gte"] = hasNonEnglishSpecificLanguage ? "40" : "250";
+    params["vote_count.gte"] = isNonEnglishQuery ? "50" : "250";
   }
 
   if (typeof filters.max_runtime === "number" && filters.max_runtime > 0) {

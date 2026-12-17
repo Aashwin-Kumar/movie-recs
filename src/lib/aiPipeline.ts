@@ -91,11 +91,11 @@ export const STRUCTURED_VIBE_SYSTEM_PROMPT = [
   '{"vibe_summary":string,"filters":{"year_min":number|null,"year_max":number|null,"max_runtime":number|null,"language":string|null,"genres":string[],"excluded_genres":string[],"family_friendly":boolean,"max_certification":"G"|"PG"|"PG-13"|null,"min_rating":number,"hidden_gem":boolean},"candidates":[{"title":string,"year":number,"why":string}]}',
   "Rules:",
   "- vibe_summary: Natural sentence-case summary (<= 14 words). Never echo ALL-CAPS input, stuff 'film recommender', or use boilerplate.",
-  "- filters.year_min / year_max: Exact 4-digit inclusive bounds for any decade ('80'/'80s'/'eighties'->1980-1989, '90'/'90s'->1990-1999, etc.). Otherwise null.",
-  "- filters.max_runtime: Cap in minutes if time/short movie mentioned ('about 90 min'->95, 'under 90 min'->90, 'under 2 hours'->120). Otherwise null.",
+  "- filters.year_min / year_max: Exact 4-digit inclusive bounds ONLY when the user specifies a decade, year, or era ('80'/'80s'/'eighties'->1980-1989, '90'/'90s'->1990-1999). Leave null otherwise (do NOT invent year_min).",
+  "- filters.max_runtime: Cap in minutes ONLY if time/short movie mentioned ('about 90 min'->95, 'under 90 min'->90, 'under two hours'->120). Otherwise null.",
   "- filters.language: ISO 639-1 code if requested (e.g. 'ko' Korean, 'hi' Hindi, 'ja' Japanese, 'fr' French, 'es' Spanish, 'en' English, or 'non-en' foreign). Never substitute English remakes for foreign originals. Otherwise null.",
-  "- filters.genres & excluded_genres: Primary TMDB genres matching the prompt (surface jokes in a thriller != Comedy). Put negative constraints ('no gore'/'no horror'->'Horror', 'no romance'->'Romance') in excluded_genres.",
-  "- filters.family_friendly & max_certification: Respect youngest viewer (kids->'PG', parents/family/mixed-age->'PG-13', G/PG/PG-13/U/UA). Exclude graphic violence, sex, or heavy profanity; never assume animation is kid-friendly.",
+  "- filters.genres & excluded_genres: Primary TMDB genres matching the prompt (e.g. heist->['Crime']). Only put negative constraints explicitly requested by the user ('no gore'/'no horror'->'Horror', 'no romance'->'Romance') in excluded_genres; leave [] otherwise.",
+  "- filters.family_friendly & max_certification: Respect youngest viewer ONLY when age/kids/parents/family/rating are mentioned (kids->'PG', parents/family->'PG-13'). Leave family_friendly:false and max_certification:null otherwise.",
   `- candidates: Exactly ${REQUIRED_CANDIDATE_COUNT} real theatrical films from DIFFERENT franchises. For 'Movies like [X]', match [X]'s core tone/theme/hook and EXCLUDE [X], sequels, and remakes. Unless animation/anime/cartoons are requested, return LIVE-ACTION only. Pair exact official titles with verified release years and respect max_runtime.`,
   "- why: 25 to 35 words max (2 punchy sentences) citing specific tone, pacing, or narrative hook. ZERO spoilers (never reveal twists, endings, or villains), zero filler.",
 ].join("\n");
@@ -219,17 +219,36 @@ export function extractHardPromptConstraints(prompt: string): StrictDiscoveryFil
     const y = Number(exactYearMatch[1]);
     yearMin = y;
     yearMax = y;
+  } else if (/\b(recent|modern|new\s+releases?)\b/i.test(prompt)) {
+    yearMin = 2018;
+  } else if (/\b(classic|old[- ]school|vintage)\b/i.test(prompt)) {
+    yearMax = 1999;
   }
 
-  // Runtime bounds extraction
+  // Runtime bounds extraction (normalize spelled-out numbers on a dedicated copy)
   let maxRuntime: number | null = null;
   let minRuntime: number | null = null;
+
+  const runtimeText = prompt
+    .replace(/\ban\s+hour\s+and\s+(?:a\s+)?half\b/gi, "90 minutes")
+    .replace(/\ba\s+couple\s+(?:of\s+)?hours?\b/gi, "2 hours")
+    .replace(/\ban\s+hour\b/gi, "1 hour")
+    .replace(/\bone\s+and\s+(?:a\s+)?half\s+hours?\b/gi, "90 minutes")
+    .replace(/\btwo\s+and\s+(?:a\s+)?half\s+hours?\b/gi, "150 minutes")
+    .replace(/\bone\b/gi, "1")
+    .replace(/\btwo\b/gi, "2")
+    .replace(/\bthree\b/gi, "3")
+    .replace(/\bfour\b/gi, "4")
+    .replace(/\bsixty\b/gi, "60")
+    .replace(/\bseventy[- ]five\b/gi, "75")
+    .replace(/\beighty\b/gi, "80")
+    .replace(/\bninety\b/gi, "90");
 
   const durationUnitPattern =
     "(?:(?:an?|1)\\s+hour\\s+and\\s+(?:a\\s+)?half|\\d+\\s*(?:hours?|hrs?|h)\\s*(?:and\\s*)?\\d+\\s*(?:minutes?|mins?|min|m)?|\\d+(?:\\.\\d+)?\\s*(?:hours?|hrs?|h)|\\d+\\s*(?:minutes?|mins?|min|m))";
 
   // 1. Lower-bound cues first (e.g. "over 150 minutes", "at least 2 hours")
-  const lowerBoundMatch = prompt.match(
+  const lowerBoundMatch = runtimeText.match(
     new RegExp(
       `\\b(?:over|above|more\\s+than|at\\s+least|longer\\s+than)\\s+(${durationUnitPattern})\\b`,
       "i"
@@ -242,7 +261,7 @@ export function extractHardPromptConstraints(prompt: string): StrictDiscoveryFil
     }
   } else {
     // 2. Strict upper-bound cues (e.g. "under 90 min", "under 2 hours", "no more than 100 minutes")
-    const strictUpperMatch = prompt.match(
+    const strictUpperMatch = runtimeText.match(
       new RegExp(
         `\\b(?:under|below|less\\s+than|max|maximum|at\\s+most|no\\s+more\\s+than|up\\s+to)\\s+(${durationUnitPattern})\\b`,
         "i"
@@ -255,7 +274,7 @@ export function extractHardPromptConstraints(prompt: string): StrictDiscoveryFil
       }
     } else {
       // 3. Approximate / available-time cues (e.g. "about 90 minutes before bed", "have 90 minutes", "95m")
-      const approxUpperMatch = prompt.match(
+      const approxUpperMatch = runtimeText.match(
         new RegExp(
           `(?:\\b(about|around|roughly)\\s+|~\\s*)(${durationUnitPattern})\\b`,
           "i"
@@ -267,7 +286,7 @@ export function extractHardPromptConstraints(prompt: string): StrictDiscoveryFil
           maxRuntime = clampRuntimeMinutes(mins + 5, 45, 240);
         }
       } else {
-        const bareDurationMatch = prompt.match(
+        const bareDurationMatch = runtimeText.match(
           new RegExp(`(${durationUnitPattern})`, "i")
         );
         if (bareDurationMatch) {
@@ -351,12 +370,31 @@ function extractSeedTitle(prompt: string): string | null {
   return candidate;
 }
 
+const THEMATIC_KEYWORD_PATTERNS: Array<[RegExp, number]> = [
+  [/\b(heist|heists|robbery|bank\s+job|caper)\b/i, 10051],
+  [/\b(time\s+travel)\b/i, 4379],
+  [/\b(time\s+loop)\b/i, 10854],
+  [/\b(revenge)\b/i, 9748],
+  [/\b(martial\s+arts|kung\s+fu)\b/i, 779],
+  [/\b(prison\s+break|prison\s+escape)\b/i, 378],
+  [/\b(survival)\b/i, 10349],
+  [/\b(road\s+trip)\b/i, 7312],
+  [/\b(haunted\s+house)\b/i, 3358],
+];
+
   const { excludedGenres, positivePrompt } = extractNegativeGenresAndCleanPrompt(prompt);
 
   const genres: string[] = [];
   for (const [re, genreName] of GENRE_KEYWORDS) {
     if (re.test(positivePrompt) && !genres.includes(genreName) && !excludedGenres.includes(genreName)) {
       genres.push(genreName);
+    }
+  }
+
+  const keywordIds: number[] = [];
+  for (const [re, kwId] of THEMATIC_KEYWORD_PATTERNS) {
+    if (re.test(positivePrompt) && !keywordIds.includes(kwId)) {
+      keywordIds.push(kwId);
     }
   }
 
@@ -408,6 +446,7 @@ function extractSeedTitle(prompt: string): string | null {
     family_friendly: familyFriendly,
     max_certification: maxCertification,
     seed_title: seedTitle,
+    keyword_ids: keywordIds,
   };
 }
 
@@ -983,6 +1022,7 @@ export async function runDeterministicAiPipeline(
   options?: {
     excludeIds?: number[];
     excludeTitles?: string[];
+    preferenceHints?: string[];
     region?: string;
     requestId?: string;
     deps?: AiPipelineDeps;
@@ -1008,13 +1048,18 @@ export async function runDeterministicAiPipeline(
     .map((t) => t.trim())
     .filter(Boolean)
     .slice(0, 24);
+  const preferenceHints = (options?.preferenceHints ?? [])
+    .filter((h): h is string => typeof h === "string" && h.trim().length > 0)
+    .map((h) => h.trim().slice(0, 120))
+    .slice(0, 3);
   const region = options?.region ?? "US";
   const deps = options?.deps ?? {};
 
-  // Warm LRU cache for fresh queries when using default live deps (0ms on repeat/example prompts)
+  // Warm LRU cache for fresh queries when using default live deps and no learned taste hints
   const canUseCache =
     excludeSet.size === 0 &&
     excludeTitles.length === 0 &&
+    preferenceHints.length === 0 &&
     !deps.callLlm &&
     !deps.searchCandidate &&
     !deps.discoverFallback;
@@ -1041,10 +1086,16 @@ export async function runDeterministicAiPipeline(
   // Deterministic hard constraints parsed directly from user prompt
   const promptHardConstraints = extractHardPromptConstraints(prompt);
 
-  const llmUserMessage =
-    excludeTitles.length > 0
-      ? `${prompt}\n\nDo NOT suggest any of these already-shown films: ${excludeTitles.join(", ")}.`
-      : prompt;
+  const llmParts = [prompt];
+  if (excludeTitles.length > 0) {
+    llmParts.push(
+      `Do NOT suggest any of these already-shown films: ${excludeTitles.join(", ")}.`
+    );
+  }
+  if (preferenceHints.length > 0) {
+    llmParts.push(`Learned user taste hints: ${preferenceHints.join(" ")}`);
+  }
+  const llmUserMessage = llmParts.join("\n\n");
 
   let llmPayload: StructuredAiVibePayload | null = null;
 
@@ -1094,48 +1145,38 @@ export async function runDeterministicAiPipeline(
     };
   }
 
-  // Merge strict filters: explicit user prompt constraints always take precedence
+  // Authoritative narrowing constraints MUST come strictly from the user prompt so the 8B LLM
+  // cannot hallucinate unrequested year_min, max_certification, excluded_genres, or extra genres.
   const excludeAnimation = promptHardConstraints.exclude_animation ?? true;
-  const mergedExcludedGenres = Array.from(
-    new Set([
-      ...(promptHardConstraints.excluded_genres ?? []),
-      ...(llmPayload.filters.excluded_genres ?? []),
-    ])
-  );
-  const excludedLower = new Set(mergedExcludedGenres.map((g) => g.toLowerCase()));
+  const promptExcluded = promptHardConstraints.excluded_genres ?? [];
+  const excludedLower = new Set(promptExcluded.map((g) => g.toLowerCase()));
 
-  const mergedGenres =
-    llmPayload.filters.genres.length > 0
-      ? llmPayload.filters.genres
-      : promptHardConstraints.genres;
-  const filteredGenres = mergedGenres.filter((g) => {
+  const baseGenres =
+    promptHardConstraints.genres.length > 0
+      ? promptHardConstraints.genres
+      : llmPayload.filters.genres;
+  const filteredGenres = baseGenres.filter((g) => {
     if (excludeAnimation && resolveGenreNameToTmdbId(g) === 16) return false;
     if (excludedLower.has(g.toLowerCase())) return false;
     return true;
   });
 
-  const effectiveCertification: "G" | "PG" | "PG-13" | null =
-    promptHardConstraints.max_certification ?? llmPayload.filters.max_certification ?? null;
-
   const effectiveFilters: StrictDiscoveryFilters = {
-    year_min: promptHardConstraints.year_min ?? llmPayload.filters.year_min,
-    year_max: promptHardConstraints.year_max ?? llmPayload.filters.year_max,
+    year_min: promptHardConstraints.year_min,
+    year_max: promptHardConstraints.year_max,
     genres:
       filteredGenres.length > 0 ? filteredGenres : promptHardConstraints.genres,
-    min_rating: llmPayload.filters.min_rating,
+    min_rating: Math.max(6.5, llmPayload.filters.min_rating),
     hidden_gem: llmPayload.filters.hidden_gem || promptHardConstraints.hidden_gem,
-    max_runtime:
-      promptHardConstraints.max_runtime ?? llmPayload.filters.max_runtime ?? null,
-    min_runtime:
-      promptHardConstraints.min_runtime ?? llmPayload.filters.min_runtime ?? null,
+    max_runtime: promptHardConstraints.max_runtime ?? null,
+    min_runtime: promptHardConstraints.min_runtime ?? null,
     exclude_animation: excludeAnimation,
-    language: promptHardConstraints.language ?? llmPayload.filters.language ?? null,
-    excluded_genres: mergedExcludedGenres,
-    family_friendly:
-      Boolean(promptHardConstraints.family_friendly) ||
-      Boolean(llmPayload.filters.family_friendly),
-    max_certification: effectiveCertification,
+    language: promptHardConstraints.language ?? null,
+    excluded_genres: promptExcluded,
+    family_friendly: Boolean(promptHardConstraints.family_friendly),
+    max_certification: promptHardConstraints.max_certification ?? null,
     seed_title: promptHardConstraints.seed_title ?? null,
+    keyword_ids: promptHardConstraints.keyword_ids ?? [],
   };
 
   const needsDetailHydration =
@@ -1366,6 +1407,14 @@ export async function runDeterministicAiPipeline(
     const relaxedParts: string[] = [];
 
     if (
+      effectiveFilters.keyword_ids &&
+      effectiveFilters.keyword_ids.length > 0
+    ) {
+      relaxedFilters.keyword_ids = [];
+      relaxedParts.push("narrow subgenre keyword eased");
+    }
+
+    if (
       typeof effectiveFilters.max_runtime === "number" &&
       effectiveFilters.max_runtime > 0
     ) {
@@ -1384,7 +1433,7 @@ export async function runDeterministicAiPipeline(
           ? Math.min(2030, effectiveFilters.year_max + 10)
           : null;
       relaxedParts.push("release window widened");
-    } else {
+    } else if (relaxedParts.length === 0) {
       relaxedParts.push("rating floor eased");
     }
 
