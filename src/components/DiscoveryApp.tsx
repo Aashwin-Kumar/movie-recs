@@ -4,9 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
-  ArrowUpRight,
   Bookmark,
   Brain,
+  Check,
   ChevronDown,
   ChevronUp,
   Compass,
@@ -14,6 +14,7 @@ import {
   Flame,
   Gem,
   Ghost,
+  Globe,
   Heart,
   HeartHandshake,
   HeartPulse,
@@ -65,6 +66,7 @@ import { trackEvent } from "@/lib/analytics";
 import { AI_PIPELINE_ERROR_MESSAGE } from "@/lib/aiPipeline";
 import {
   buildUserPreferenceHints,
+  clearAiFeedback,
   loadAiFeedback,
   upsertAiFeedback,
   type AiFeedbackEntry,
@@ -74,6 +76,24 @@ import {
 } from "@/lib/aiFeedback";
 import { computeSessionNegativeFeaturesForMiss } from "@/lib/feedbackSignals";
 import { getRefreshPacingState } from "@/lib/refreshGuard";
+import {
+  COMMON_STREAMING_APPS,
+  SUPPORTED_REGIONS,
+  detectDefaultRegion,
+  evaluateStreamingAvailability,
+  getRegionDisplayShort,
+  loadStreamingPrefs,
+  saveStreamingPrefs,
+  type StreamingPreferences,
+} from "@/lib/streamingPrefs";
+import { buildTiebreakerMatchup, formatSafeRuntime } from "@/lib/tiebreaker";
+import { getTimeOfDayCopy } from "@/lib/timeContext";
+import {
+  WATCHING_WITH_OPTIONS,
+  occasionToWatchingWith,
+  watchingWithToOccasion,
+  type WatchingWithMode,
+} from "@/lib/vibeMeter";
 import {
   EMPTY_USER_STATE,
   addRejectedMovie,
@@ -108,12 +128,14 @@ import {
 import { MovieResultCard } from "./MovieResultCard";
 import { HistoryDrawer } from "./HistoryDrawer";
 import { ThisOrThatModal } from "./ThisOrThatModal";
+import { TicketStubModal } from "./TicketStubModal";
 import { TrailerModal } from "./TrailerModal";
 import { WelcomeScreen } from "./WelcomeScreen";
 import { type LiveMovieSocialStats } from "@/lib/socialProof";
 import { CinemaLoader } from "./CinemaLoader";
 import { ThemeToggle } from "./ThemeToggle";
 import { BrandLogoLockup, BrandLogoMark } from "./BrandLogo";
+import { StreamingBrandIcon } from "./StreamingBrandIcon";
 import {
   canAccessDiscoveryStep,
   canGenerateRecommendations,
@@ -192,6 +214,16 @@ const DISCOVERY_SWATCH: Record<DiscoveryMode, string> = {
   "hidden-gems": "nb-swatch-lime",
 };
 
+const WATCHING_WITH_CHIP_META: Record<
+  WatchingWithMode,
+  { Icon: typeof User; swatch: string }
+> = {
+  solo: { Icon: User, swatch: "nb-swatch-teal" },
+  date: { Icon: HeartHandshake, swatch: "nb-swatch-pink" },
+  friends: { Icon: Users, swatch: "nb-swatch-lime" },
+  family: { Icon: UsersRound, swatch: "nb-swatch-gold" },
+};
+
 interface DiscoveryAppProps {
   initialBackdrops?: BackdropMovie[];
   belowContent?: React.ReactNode;
@@ -243,6 +275,16 @@ export function DiscoveryApp({
   const [vibeRefreshCount, setVibeRefreshCount] = useState(0);
   const [slateHistory, setSlateHistory] = useState<RecommendedMovie[][]>([]);
   const [activeSlateIndex, setActiveSlateIndex] = useState(0);
+  const [watchingWith, setWatchingWith] = useState<WatchingWithMode>("solo");
+  const [streamingPrefs, setStreamingPrefs] = useState<StreamingPreferences>({
+    region: "US",
+    subscriptions: [],
+  });
+  const [regionPopoverOpen, setRegionPopoverOpen] = useState(false);
+  const [clockNow, setClockNow] = useState<Date>(() => new Date());
+  const [ticketStubMovie, setTicketStubMovie] =
+    useState<RecommendedMovie | null>(null);
+  const [showAllBackups, setShowAllBackups] = useState(false);
   const aiInputRef = useRef<HTMLInputElement | null>(null);
   const aiFormRef = useRef<HTMLFormElement | null>(null);
   const resultsSectionRef = useRef<HTMLElement | null>(null);
@@ -284,6 +326,10 @@ export function DiscoveryApp({
   const aiShownTitlesRef = useRef<string[]>([]);
   const seedRef = useRef<number>(0);
   const abortRef = useRef<AbortController | null>(null);
+  const aiAbortRef = useRef<AbortController | null>(null);
+  const swapAbortRef = useRef<AbortController | null>(null);
+  const similarAbortRef = useRef<AbortController | null>(null);
+  const activeRequestIdRef = useRef<number>(0);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sessionIdRef = useRef<string>(`sess-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
   const slateIdRef = useRef<number>(0);
@@ -297,6 +343,7 @@ export function DiscoveryApp({
     const loaded = loadUserState();
     setUserState(loaded);
     setFeedbackEntries(loadAiFeedback());
+    setStreamingPrefs(loadStreamingPrefs());
     if (loaded.lastPreferences) {
       const savedFormat = loaded.lastPreferences.format as string | undefined;
       const normalizedFormat =
@@ -308,6 +355,8 @@ export function DiscoveryApp({
             ? savedFormat
             : "movies";
       const savedLang = loaded.lastPreferences.language;
+      const restoredOccasion = loaded.lastPreferences.occasion ?? "alone";
+      setWatchingWith(occasionToWatchingWith(restoredOccasion));
       setPrefs((prev) => ({
         ...prev,
         ...loaded.lastPreferences,
@@ -337,6 +386,22 @@ export function DiscoveryApp({
       });
       return unsubscribe;
     }
+  }, []);
+
+  // Keep local clock fresh across tab switches & long sessions for time-of-day copy + finish times
+  useEffect(() => {
+    const refreshClock = () => setClockNow(new Date());
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") refreshClock();
+    };
+    const intervalId = setInterval(refreshClock, 60_000);
+    window.addEventListener("focus", refreshClock);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener("focus", refreshClock);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
   }, []);
 
   const showToast = useCallback(
@@ -401,12 +466,17 @@ export function DiscoveryApp({
         incrementSeed = false,
       } = options;
 
+      const reqId = ++activeRequestIdRef.current;
+
       if (resetShown) {
         shownIdsRef.current = [];
         setVibeRefreshCount(0);
         setSlateHistory([]);
         setActiveSlateIndex(0);
       }
+      setShowAllBackups(false);
+      setThisOrThatOpen(false);
+      setTicketStubMovie(null);
       setSlateFeedbackByMovieId({});
       setLastAiRequestId(null);
       setLastAiFilters(null);
@@ -414,13 +484,14 @@ export function DiscoveryApp({
         seedRef.current += 1;
       }
 
-      if (abortRef.current) {
-        abortRef.current.abort();
-      }
+      if (abortRef.current) abortRef.current.abort();
+      if (aiAbortRef.current) aiAbortRef.current.abort();
+      if (swapAbortRef.current) swapAbortRef.current.abort();
       const controller = new AbortController();
       abortRef.current = controller;
 
       setLoading(true);
+      setAiVibeLoading(false);
       setStep("results");
       setActiveResultTab("main");
       setActiveAiPrompt(null);
@@ -436,15 +507,15 @@ export function DiscoveryApp({
         ])
       );
 
-      const browserRegion =
-        typeof navigator !== "undefined"
-          ? navigator.language.split("-")[1]?.toUpperCase()
-          : undefined;
+      const resolvedRegion = streamingPrefs.region || detectDefaultRegion();
 
       // Build compact (< 5 KB) v2 memory bundle from IndexedDB (falling back to localStorage)
       const memoryBundle = ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2
         ? await buildRequestMemoryBundle(nextPrefs, nextUserState)
         : null;
+      if (reqId !== activeRequestIdRef.current || controller.signal.aborted) {
+        return;
+      }
 
       const combinedExcludeIds = Array.from(
         new Set([
@@ -463,10 +534,7 @@ export function DiscoveryApp({
           likedMoods: nextUserState.likedMoods,
         },
         seed: seedRef.current,
-        region:
-          browserRegion && /^[A-Z]{2}$/.test(browserRegion)
-            ? browserRegion
-            : undefined,
+        region: resolvedRegion,
         exposurePenalties: memoryBundle?.exposurePenalties,
         tasteVector: memoryBundle?.tasteVector,
         noveltyBias: memoryBundle?.noveltyBias,
@@ -491,6 +559,9 @@ export function DiscoveryApp({
         }
 
         const data = (await res.json()) as RecommendationResponse;
+        if (reqId !== activeRequestIdRef.current || controller.signal.aborted) {
+          return;
+        }
         slateIdRef.current += 1;
         displayedInSlateRef.current.clear();
         cardDisplayedAtRef.current.clear();
@@ -538,10 +609,14 @@ export function DiscoveryApp({
           });
         }
       } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") {
+        if (
+          (err instanceof DOMException && err.name === "AbortError") ||
+          reqId !== activeRequestIdRef.current
+        ) {
           return;
         }
         const offline = rankRecommendations(FALLBACK_MOVIES, payload);
+        if (reqId !== activeRequestIdRef.current) return;
         slateIdRef.current += 1;
         displayedInSlateRef.current.clear();
         cardDisplayedAtRef.current.clear();
@@ -576,12 +651,12 @@ export function DiscoveryApp({
           new Set([...shownIdsRef.current, ...newIds])
         ).slice(-60);
       } finally {
-        if (abortRef.current === controller) {
+        if (reqId === activeRequestIdRef.current && abortRef.current === controller) {
           setLoading(false);
         }
       }
     },
-    []
+    [streamingPrefs.region]
   );
 
   const stepCompletion = useMemo(
@@ -626,6 +701,7 @@ export function DiscoveryApp({
 
   const handleSelectOccasion = (occasion: OccasionId) => {
     setPrefs((p) => ({ ...p, occasion }));
+    setWatchingWith(occasionToWatchingWith(occasion));
     setHasPickedOccasion(true);
     pendingStepFocusRef.current = "step";
     setStep(3);
@@ -776,6 +852,11 @@ export function DiscoveryApp({
       nextUserState: LocalUserState,
       targetTab: "main" | "similar"
     ) => {
+      const swapId = ++activeRequestIdRef.current;
+      if (swapAbortRef.current) swapAbortRef.current.abort();
+      const controller = new AbortController();
+      swapAbortRef.current = controller;
+
       setReplacingMovieId(targetMovie.id);
       const isSimilarTab = targetTab === "similar" && similarAnchor !== null;
       if (isSimilarTab) {
@@ -785,15 +866,15 @@ export function DiscoveryApp({
       }
 
       const currentList = isSimilarTab ? similarMovies : results;
-      const browserRegion =
-        typeof navigator !== "undefined"
-          ? navigator.language.split("-")[1]?.toUpperCase()
-          : undefined;
+      const resolvedRegion = streamingPrefs.region || detectDefaultRegion();
 
       const memoryBundle =
         !isSimilarTab && ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2
           ? await buildRequestMemoryBundle(prefs, nextUserState)
           : null;
+      if (swapId !== activeRequestIdRef.current || controller.signal.aborted) {
+        return;
+      }
 
       const otherVisibleIds = currentList
         .filter((m) => m.id !== targetMovie.id)
@@ -822,10 +903,7 @@ export function DiscoveryApp({
           likedMoods: nextUserState.likedMoods,
         },
         seed: isSimilarTab ? similarSeedRef.current : seedRef.current,
-        region:
-          browserRegion && /^[A-Z]{2}$/.test(browserRegion)
-            ? browserRegion
-            : undefined,
+        region: resolvedRegion,
         exposurePenalties: memoryBundle?.exposurePenalties,
         tasteVector: memoryBundle?.tasteVector,
         noveltyBias: memoryBundle?.noveltyBias,
@@ -837,22 +915,38 @@ export function DiscoveryApp({
       };
 
       const applyReplacement = (candidates: RecommendedMovie[]) => {
+        if (swapId !== activeRequestIdRef.current) return;
+        const excludedNow = new Set([
+          ...nextUserState.watched.map((m) => m.id),
+          ...nextUserState.rejected.map((m) => m.id),
+        ]);
         const replacement = candidates.find(
-          (c) => !otherVisibleIds.includes(c.id) && c.id !== targetMovie.id
+          (c) =>
+            !otherVisibleIds.includes(c.id) &&
+            c.id !== targetMovie.id &&
+            !excludedNow.has(c.id)
         );
         const updater = (prev: RecommendedMovie[]) => {
-          if (!replacement) {
-            return prev.filter((m) => m.id !== targetMovie.id);
+          const withoutTarget = replacement
+            ? prev.map((m) =>
+                m.id === targetMovie.id
+                  ? {
+                      ...replacement,
+                      role: targetMovie.role,
+                      slotRole: targetMovie.slotRole,
+                    }
+                  : m
+              )
+            : prev.filter((m) => m.id !== targetMovie.id);
+
+          // Promote next surviving movie to primary if primary was removed with 0 replacement
+          if (!replacement && withoutTarget.length > 0 && withoutTarget[0].role !== "primary") {
+            return withoutTarget.map((m, i) => ({
+              ...m,
+              role: i === 0 ? ("primary" as const) : ("alternative" as const),
+            }));
           }
-          return prev.map((m) =>
-            m.id === targetMovie.id
-              ? {
-                  ...replacement,
-                  role: targetMovie.role,
-                  slotRole: targetMovie.slotRole,
-                }
-              : m
-          );
+          return withoutTarget;
         };
 
         if (isSimilarTab) {
@@ -873,6 +967,13 @@ export function DiscoveryApp({
             setPulsingMovieId(replacement.id);
           }
           setResults(updater);
+          setSlateHistory((prevHistory) =>
+            prevHistory.map((slate, idx) =>
+              idx === activeSlateIndex
+                ? updater(slate)
+                : slate.filter((m) => m.id !== targetMovie.id)
+            )
+          );
         }
       };
 
@@ -881,21 +982,35 @@ export function DiscoveryApp({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
+          signal: controller.signal,
         });
         if (!res.ok) throw new Error(`HTTP_${res.status}`);
         const data = (await res.json()) as RecommendationResponse;
         applyReplacement(data.recommendations);
-        if (!isSimilarTab && ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2 && data.nextCursor) {
+        if (
+          swapId === activeRequestIdRef.current &&
+          !isSimilarTab &&
+          ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2 &&
+          data.nextCursor
+        ) {
           void saveRetrievalCursor(prefs, data.nextCursor);
         }
-      } catch {
+      } catch (err) {
+        if (
+          (err instanceof DOMException && err.name === "AbortError") ||
+          swapId !== activeRequestIdRef.current
+        ) {
+          return;
+        }
         const offline = rankRecommendations(FALLBACK_MOVIES, payload);
         applyReplacement(offline.recommendations);
       } finally {
-        setReplacingMovieId((cur) => (cur === targetMovie.id ? null : cur));
+        if (swapId === activeRequestIdRef.current) {
+          setReplacingMovieId((cur) => (cur === targetMovie.id ? null : cur));
+        }
       }
     },
-    [prefs, results, similarAnchor, similarMovies]
+    [activeSlateIndex, prefs, results, similarAnchor, similarMovies, streamingPrefs.region]
   );
 
   /**
@@ -908,9 +1023,16 @@ export function DiscoveryApp({
       nextUserState: LocalUserState,
       resetShown: boolean
     ) => {
+      const reqId = ++activeRequestIdRef.current;
+      if (similarAbortRef.current) similarAbortRef.current.abort();
+      const controller = new AbortController();
+      similarAbortRef.current = controller;
+
       setSimilarAnchor(anchor);
       setActiveResultTab("similar");
       setSimilarLoading(true);
+      setThisOrThatOpen(false);
+      setTicketStubMovie(null);
       pendingResultsScrollRef.current = true;
       pendingResultsFocusRef.current = true;
 
@@ -921,10 +1043,7 @@ export function DiscoveryApp({
         similarSeedRef.current += 1;
       }
 
-      const browserRegion =
-        typeof navigator !== "undefined"
-          ? navigator.language.split("-")[1]?.toUpperCase()
-          : undefined;
+      const resolvedRegion = streamingPrefs.region || detectDefaultRegion();
 
       const excludeIds = Array.from(
         new Set([
@@ -940,10 +1059,7 @@ export function DiscoveryApp({
         previouslyShownIds: similarShownIdsRef.current,
         moreLikeMovie: anchor,
         seed: similarSeedRef.current,
-        region:
-          browserRegion && /^[A-Z]{2}$/.test(browserRegion)
-            ? browserRegion
-            : undefined,
+        region: resolvedRegion,
       };
 
       try {
@@ -951,9 +1067,13 @@ export function DiscoveryApp({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
+          signal: controller.signal,
         });
         if (!res.ok) throw new Error(`HTTP_${res.status}`);
         const data = (await res.json()) as RecommendationResponse;
+        if (reqId !== activeRequestIdRef.current || controller.signal.aborted) {
+          return;
+        }
         setSimilarMovies(data.recommendations);
         setSimilarIndex(0);
         cardDisplayedAtRef.current.clear();
@@ -963,15 +1083,23 @@ export function DiscoveryApp({
             ...data.recommendations.map((m) => m.id),
           ])
         ).slice(-30);
-      } catch {
+      } catch (err) {
+        if (
+          (err instanceof DOMException && err.name === "AbortError") ||
+          reqId !== activeRequestIdRef.current
+        ) {
+          return;
+        }
         const offline = rankRecommendations(FALLBACK_MOVIES, payload);
         setSimilarMovies(offline.recommendations);
         setSimilarIndex(0);
       } finally {
-        setSimilarLoading(false);
+        if (reqId === activeRequestIdRef.current && similarAbortRef.current === controller) {
+          setSimilarLoading(false);
+        }
       }
     },
-    [prefs]
+    [prefs, streamingPrefs.region]
   );
 
   const handleFindAnother = () => {
@@ -1206,7 +1334,7 @@ export function DiscoveryApp({
       const pacing = getRefreshPacingState(vibeRefreshCount);
       if (!pacing.canRefresh) {
         showToast(
-          "Refresh limit reached for this vibe. Tweak your prompt or compare explored sets."
+          "Refresh limit reached for this vibe. Compare A vs B or tweak your vibe."
         );
         return;
       }
@@ -1427,7 +1555,6 @@ export function DiscoveryApp({
     overridePrompt?: string,
     opts?: { isRefresh?: boolean }
   ) => {
-    if (aiVibeLoading) return;
     const rawInput = overridePrompt ?? aiVibePrompt;
     if (overridePrompt !== undefined) setAiVibePrompt(overridePrompt);
 
@@ -1444,24 +1571,35 @@ export function DiscoveryApp({
     setAiVibeInputError(null);
     setAiVibeApiError(null);
 
-    if (!opts?.isRefresh && gate.normalized !== activeAiPrompt) {
-      aiShownIdsRef.current = [];
-      aiShownTitlesRef.current = [];
+    // Cancel any older in-flight requests so rapid double-clicks can never overwrite newer results
+    const reqId = ++activeRequestIdRef.current;
+    if (aiAbortRef.current) aiAbortRef.current.abort();
+    if (abortRef.current) abortRef.current.abort();
+    if (swapAbortRef.current) swapAbortRef.current.abort();
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
+
+    const isFreshQuery = !opts?.isRefresh;
+    if (isFreshQuery) {
+      if (gate.normalized !== activeAiPrompt) {
+        aiShownIdsRef.current = [];
+        aiShownTitlesRef.current = [];
+      }
+      shownIdsRef.current = [];
       setVibeRefreshCount(0);
       setSlateHistory([]);
       setActiveSlateIndex(0);
-    } else if (!opts?.isRefresh) {
-      setVibeRefreshCount(0);
-      setSlateHistory([]);
-      setActiveSlateIndex(0);
+      setSimilarAnchor(null);
+      setSimilarMovies([]);
+      setSimilarIndex(0);
     }
+    setShowAllBackups(false);
+    setThisOrThatOpen(false);
+    setTicketStubMovie(null);
     setSlateFeedbackByMovieId({});
     setActiveAiPrompt(gate.normalized);
 
-    const browserRegion =
-      typeof navigator !== "undefined"
-        ? navigator.language.split("-")[1]?.toUpperCase()
-        : undefined;
+    const resolvedRegion = streamingPrefs.region || detectDefaultRegion();
 
     const excludeTmdbIds = Array.from(
       new Set([
@@ -1498,6 +1636,9 @@ export function DiscoveryApp({
       const memoryBundle = ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2
         ? await buildRequestMemoryBundle(prefs, userState)
         : null;
+      if (reqId !== activeRequestIdRef.current || controller.signal.aborted) {
+        return;
+      }
       const preferenceHints = buildUserPreferenceHints(feedbackEntries, {
         noveltyBias: memoryBundle?.noveltyBias,
         tasteVector: memoryBundle?.tasteVector,
@@ -1506,12 +1647,14 @@ export function DiscoveryApp({
       const res = await fetch("/api/ai-vibe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           prompt: gate.normalized,
           excludeTmdbIds,
           excludeTitles,
           preferenceHints,
-          region: browserRegion,
+          region: resolvedRegion,
+          watchingWith,
         }),
       });
 
@@ -1524,6 +1667,10 @@ export function DiscoveryApp({
         relaxation_notice?: string | null;
         error?: string;
       } | null;
+
+      if (reqId !== activeRequestIdRef.current || controller.signal.aborted) {
+        return;
+      }
 
       if (!res.ok || !data?.recommendations || data.recommendations.length === 0) {
         trackEvent("ai_vibe_search", {
@@ -1583,7 +1730,13 @@ export function DiscoveryApp({
       shownIdsRef.current = Array.from(
         new Set([...shownIdsRef.current, ...data.recommendations.map((m) => m.id)])
       ).slice(-40);
-    } catch {
+    } catch (err) {
+      if (
+        (err instanceof DOMException && err.name === "AbortError") ||
+        reqId !== activeRequestIdRef.current
+      ) {
+        return;
+      }
       trackEvent("ai_vibe_search", {
         status: "network_error",
         is_refresh: Boolean(opts?.isRefresh),
@@ -1597,13 +1750,22 @@ export function DiscoveryApp({
       setAiVibeSummary(null);
       setAiVibeApiError(AI_PIPELINE_ERROR_MESSAGE);
     } finally {
-      setAiVibeLoading(false);
-      setLoading(false);
+      if (reqId === activeRequestIdRef.current && aiAbortRef.current === controller) {
+        setAiVibeLoading(false);
+        setLoading(false);
+      }
     }
   };
 
   const handleResetAllSettings = () => {
+    activeRequestIdRef.current += 1;
+    if (abortRef.current) abortRef.current.abort();
+    if (aiAbortRef.current) aiAbortRef.current.abort();
+    if (swapAbortRef.current) swapAbortRef.current.abort();
+    if (similarAbortRef.current) similarAbortRef.current.abort();
+
     setPrefs(DEFAULT_PREFS);
+    setWatchingWith("solo");
     setHasPickedMood(false);
     setHasPickedOccasion(false);
     setAiVibePrompt("");
@@ -1617,6 +1779,7 @@ export function DiscoveryApp({
     setVibeRefreshCount(0);
     setSlateHistory([]);
     setActiveSlateIndex(0);
+    setShowAllBackups(false);
     setShowFilters(false);
     setSimilarAnchor(null);
     setSimilarMovies([]);
@@ -1624,12 +1787,15 @@ export function DiscoveryApp({
     setActiveResultTab("main");
     setResults([]);
     setLockedInMovieId(null);
+    setTicketStubMovie(null);
     setTrailerModalData(null);
     setThisOrThatOpen(false);
     setSeenCalibrationMovie(null);
     setRelaxationNotice(null);
     setApiNotice(null);
     shownIdsRef.current = [];
+    aiShownIdsRef.current = [];
+    aiShownTitlesRef.current = [];
     seedRef.current = 0;
     sessionNegFeaturesRef.current = [];
 
@@ -1673,10 +1839,60 @@ export function DiscoveryApp({
       : []
     : results;
 
+  const excludedIdSet = useMemo(
+    () =>
+      new Set([
+        ...userState.watched.map((m) => m.id),
+        ...userState.rejected.map((m) => m.id),
+      ]),
+    [userState.watched, userState.rejected]
+  );
+
+  const sessionTiebreakerPool = useMemo(
+    () => (slateHistory.length > 0 ? slateHistory.flat() : activeMovies),
+    [activeMovies, slateHistory]
+  );
+
+  const tiebreakerPreview = useMemo(
+    () =>
+      buildTiebreakerMatchup({
+        activeMovie: activeMovies[0] ?? null,
+        activeSet: activeMovies,
+        sessionPool: sessionTiebreakerPool,
+        excludedIds: excludedIdSet,
+      }),
+    [activeMovies, excludedIdSet, sessionTiebreakerPool]
+  );
+
+  const timeCopy = useMemo(() => getTimeOfDayCopy(clockNow), [clockNow]);
+
+  const memoryHiddenCount =
+    userState.watched.length + userState.rejected.length;
+
+  const handleClearFeedbackMemory = () => {
+    let next = clearList(userState, "watched");
+    next = clearList(next, "rejected");
+    setUserState(next);
+    clearAiFeedback();
+    setFeedbackEntries([]);
+    sessionNegFeaturesRef.current = [];
+    if (ENGINE_FEATURE_FLAGS.ENABLE_MEMORY_V2) {
+      void clearMovieListInDb("watched");
+      void clearMovieListInDb("rejected");
+    }
+    showToast("Cleared your seen & skipped memory.");
+  };
+
+  const handleUpdateStreamingPrefs = (next: StreamingPreferences) => {
+    setStreamingPrefs(next);
+    saveStreamingPrefs(next);
+  };
+
   const handleLockInTonight = (movie: RecommendedMovie) => {
     const unlocking = lockedInMovieId === movie.id;
     if (unlocking) {
       setLockedInMovieId(null);
+      setTicketStubMovie(null);
       showToast("Selection cleared.");
       return;
     }
@@ -1698,27 +1914,66 @@ export function DiscoveryApp({
       movie_title: movie.title,
       slot_role: movie.slotRole ?? "primary",
     });
-    showToast(`Selected "${movie.title}" for tonight!`);
+    showToast(`${timeCopy.lockedLabel}: "${movie.title}"!`);
+  };
+
+  const handleOpenTicketStub = (movie: RecommendedMovie) => {
+    if (lockedInMovieId !== movie.id) {
+      handleLockInTonight(movie);
+    }
+    setTicketStubMovie(movie);
+  };
+
+  const handlePickAgainFromStub = (movie: RecommendedMovie) => {
+    if (lockedInMovieId === movie.id) {
+      setLockedInMovieId(null);
+    }
+    setTicketStubMovie(null);
+  };
+
+  const handlePromoteBackup = (backup: RecommendedMovie) => {
+    const others = results.filter((m) => m.id !== backup.id);
+    const promoted: RecommendedMovie[] = [
+      { ...backup, role: "primary" as const },
+      ...others.map((m) => ({ ...m, role: "alternative" as const })),
+    ];
+    setResults(promoted);
+    setSlateHistory((prev) =>
+      prev.map((s, idx) => (idx === activeSlateIndex ? promoted : s))
+    );
+    setPulsingMovieId(backup.id);
+    setLockedInMovieId(null);
+    afterLayoutPaint(() =>
+      scrollToElement(resultsSectionRef.current, { align: "top", offsetPx: 20 })
+    );
   };
 
   const handleThisOrThatWinner = (winner: RecommendedMovie) => {
     setThisOrThatOpen(false);
     setActiveResultTab("main");
 
-    // Promote winner to #1 MATCH slot in current view without throwing away backups
-    const sourcePool =
-      slateHistory.length > 0 ? slateHistory.flat() : results;
-    const backups = sourcePool
-      .filter((m) => m.id !== winner.id)
-      .slice(0, 2)
-      .map((m) => ({ ...m, role: "alternative" as const }));
+    // Promote winner to #1 MATCH slot in current view without resurrecting excluded/seen picks
+    const mergedPool = [...results, ...sessionTiebreakerPool];
+    const seenIds = new Set<number>([winner.id]);
+    const backups: RecommendedMovie[] = [];
+    for (const candidate of mergedPool) {
+      if (seenIds.has(candidate.id) || excludedIdSet.has(candidate.id)) continue;
+      seenIds.add(candidate.id);
+      backups.push({ ...candidate, role: "alternative" as const });
+      if (backups.length >= 2) break;
+    }
+
     const promoted: RecommendedMovie[] = [
       { ...winner, role: "primary" as const },
       ...backups,
     ];
     setResults(promoted);
+    setSlateHistory((prev) =>
+      prev.map((s, idx) => (idx === activeSlateIndex ? promoted : s))
+    );
     setPulsingMovieId(winner.id);
     handleLockInTonight(winner);
+    setTicketStubMovie(winner);
     afterLayoutPaint(() =>
       scrollToElement(resultsSectionRef.current, { align: "top", offsetPx: 20 })
     );
@@ -2054,75 +2309,162 @@ export function DiscoveryApp({
                         {aiVibeInputError}
                       </p>
                     )}
-                    <div className="mt-3.5 border-t-2 border-dashed border-[#111111]/15 pt-3.5">
-                      <div className="mb-2.5 flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#111111]">
-                          <span
-                            aria-hidden="true"
-                            className="inline-block h-2 w-2 rounded-[2px] border border-[#111111] bg-[#D0FF00]"
-                          />
-                          TRY AN EXAMPLE
+
+                    {/* Compact Watching With + Region/Apps Context Row */}
+                    <div className="mt-3 flex flex-col gap-2.5 border-t-2 border-dashed border-[#111111]/15 pt-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div
+                        className="flex flex-wrap items-center gap-2"
+                        role="group"
+                        aria-label="Watching with"
+                      >
+                        <span className="mr-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#4B4F58]">
+                          Watching with:
                         </span>
-                        <span className="hidden text-[11px] font-bold text-[#4B4F58] sm:inline">
-                          Tap a card to match
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
-                        {[
-                          {
-                            prompt: "Mind-bending Korean thriller from the 2010s",
-                            tag: "Twisty Thriller",
-                            swatch: "nb-swatch-teal",
-                            Icon: Brain,
-                          },
-                          {
-                            prompt: "Cozy family animation under 95 min",
-                            tag: "Feel-Good",
-                            swatch: "nb-swatch-lime",
-                            Icon: Heart,
-                          },
-                          {
-                            prompt: "Hidden-gem heist comedy with friends",
-                            tag: "Hidden Gem",
-                            swatch: "nb-swatch-pink",
-                            Icon: Gem,
-                          },
-                        ].map(({ prompt, tag, swatch, Icon }) => (
-                          <button
-                            key={prompt}
-                            type="button"
-                            disabled={aiVibeLoading}
-                            onClick={() => void handleAiVibeSubmit(prompt)}
-                            className="nb-example-card group flex w-full flex-col justify-between gap-2 rounded-xl p-3 text-left disabled:cursor-not-allowed disabled:opacity-50 md:gap-2.5 md:p-3.5"
-                          >
-                            <div className="flex w-full items-center justify-between gap-2">
-                              <div className="flex min-w-0 items-center gap-2">
-                                <span
-                                  className={`${swatch} inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-[1.5px] border-[#111111] sm:h-8 sm:w-8`}
-                                >
-                                  <Icon
-                                    className="h-3.5 w-3.5 stroke-[2.4] sm:h-4 sm:w-4"
-                                    aria-hidden="true"
-                                  />
-                                </span>
-                                <span className="truncate text-[10px] font-extrabold uppercase tracking-wider text-[#4B4F58]">
-                                  {tag}
-                                </span>
-                              </div>
-                              <span className="nb-example-arrow inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md">
-                                <ArrowUpRight
-                                  className="h-3.5 w-3.5 stroke-[2.5]"
-                                  aria-hidden="true"
-                                />
+                        {WATCHING_WITH_OPTIONS.map((opt) => {
+                          const active = watchingWith === opt.id;
+                          const { Icon, swatch } = WATCHING_WITH_CHIP_META[opt.id];
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => {
+                                setWatchingWith(opt.id);
+                                setPrefs((p) => ({
+                                  ...p,
+                                  occasion: watchingWithToOccasion(opt.id),
+                                }));
+                              }}
+                              className={`nb-watch-chip inline-flex min-h-[38px] items-center gap-2 rounded-xl py-1 pl-1.5 pr-3 text-xs font-extrabold tracking-tight ${
+                                active ? "nb-watch-chip-active" : ""
+                              }`}
+                            >
+                              <span
+                                className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-[1.5px] border-[#111111] ${
+                                  active ? "bg-white/80 text-[#111111]" : swatch
+                                }`}
+                              >
+                                <Icon className="h-3.5 w-3.5 stroke-[2.4]" aria-hidden="true" />
                               </span>
-                            </div>
-                            <span className="block text-xs font-extrabold leading-snug text-[#111111]">
-                              {prompt}
+                              <span>{opt.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="relative flex flex-wrap items-center gap-2">
+                        {memoryHiddenCount > 0 && (
+                          <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#111111]/25 bg-[#FAFBF7] px-2 py-1 text-[10px] font-bold text-[#4B4F58]">
+                            <span>
+                              Skipped {memoryHiddenCount}{" "}
+                              {memoryHiddenCount === 1 ? "movie" : "movies"} you&apos;ve seen
                             </span>
-                          </button>
-                        ))}
+                            <button
+                              type="button"
+                              onClick={handleClearFeedbackMemory}
+                              className="font-extrabold text-[#111111] underline decoration-1 underline-offset-2 hover:text-[#008C96]"
+                            >
+                              Clear
+                            </button>
+                          </span>
+                        )}
+
+                        <button
+                          type="button"
+                          aria-expanded={regionPopoverOpen}
+                          onClick={() => setRegionPopoverOpen((v) => !v)}
+                          className={`nb-watch-chip inline-flex min-h-[38px] items-center gap-2 rounded-xl py-1 pl-1.5 pr-3 text-xs font-extrabold tracking-tight ${
+                            regionPopoverOpen || streamingPrefs.subscriptions.length > 0
+                              ? "ring-1 ring-[#00BCC8]/50"
+                              : ""
+                          }`}
+                        >
+                          <span className="nb-swatch-teal inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-[1.5px] border-[#111111]">
+                            <Globe className="h-3.5 w-3.5 stroke-[2.4]" aria-hidden="true" />
+                          </span>
+                          <span>
+                            {getRegionDisplayShort(streamingPrefs.region)}
+                            {streamingPrefs.subscriptions.length > 0
+                              ? ` · ${streamingPrefs.subscriptions.length} ${
+                                  streamingPrefs.subscriptions.length === 1 ? "app" : "apps"
+                                }`
+                              : " · Apps"}
+                          </span>
+                          <ChevronDown
+                            className={`h-3.5 w-3.5 stroke-[2.5] transition-transform duration-150 ${
+                              regionPopoverOpen ? "rotate-180" : ""
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </button>
                       </div>
                     </div>
+
+                    {regionPopoverOpen && (
+                      <div className="mt-2.5 rounded-xl border-2 border-[#111111] bg-[#FAFBF7] p-3 text-xs shadow-[2.5px_2.5px_0px_#111111]">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label
+                            htmlFor="streaming-region-select"
+                            className="text-[11px] font-extrabold uppercase tracking-wider text-[#111111]"
+                          >
+                            Streaming region &amp; your apps
+                          </label>
+                          <select
+                            id="streaming-region-select"
+                            value={streamingPrefs.region}
+                            onChange={(e) =>
+                              handleUpdateStreamingPrefs({
+                                ...streamingPrefs,
+                                region: e.target.value,
+                              })
+                            }
+                            className="rounded-lg border-[1.5px] border-[#111111] bg-white px-2.5 py-1 text-xs font-bold text-[#111111]"
+                          >
+                            {SUPPORTED_REGIONS.map((r) => (
+                              <option key={r.code} value={r.code}>
+                                {r.label} ({r.short})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="mt-2.5 flex flex-wrap gap-2">
+                          {COMMON_STREAMING_APPS.map((app) => {
+                            const selected =
+                              streamingPrefs.subscriptions.includes(app.id);
+                            return (
+                              <button
+                                key={app.id}
+                                type="button"
+                                aria-pressed={selected}
+                                onClick={() => {
+                                  const nextSubs = selected
+                                    ? streamingPrefs.subscriptions.filter(
+                                        (id) => id !== app.id
+                                      )
+                                    : [...streamingPrefs.subscriptions, app.id];
+                                  handleUpdateStreamingPrefs({
+                                    ...streamingPrefs,
+                                    subscriptions: nextSubs,
+                                  });
+                                }}
+                                className={`nb-app-chip inline-flex min-h-[38px] items-center gap-2 rounded-xl py-1 pl-1.5 pr-3 text-xs font-extrabold tracking-tight ${
+                                  selected ? "nb-app-chip-selected" : ""
+                                }`}
+                              >
+                                <StreamingBrandIcon appId={app.id} />
+                                <span>{app.label}</span>
+                                {selected && (
+                                  <Check
+                                    className="h-3.5 w-3.5 shrink-0 stroke-[2.75]"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </form>
 
                   {/* Centered Neo-Brutalist OR Divider */}
@@ -2630,7 +2972,7 @@ export function DiscoveryApp({
                   >
                     {isSimilarView && similarAnchor
                       ? `More Like ${similarAnchor.title}`
-                      : "Tonight's Best Match"}
+                      : timeCopy.heading}
                   </h1>
                 </div>
 
@@ -2671,6 +3013,8 @@ export function DiscoveryApp({
                       <button
                         type="button"
                         onClick={() => {
+                          setThisOrThatOpen(false);
+                          setTicketStubMovie(null);
                           pendingStepFocusRef.current = "edit_vibe";
                           setStep(1);
                         }}
@@ -2686,6 +3030,8 @@ export function DiscoveryApp({
                       <button
                         type="button"
                         onClick={() => {
+                          setThisOrThatOpen(false);
+                          setTicketStubMovie(null);
                           pendingStepFocusRef.current = "step";
                           setStep(3);
                         }}
@@ -2730,13 +3076,13 @@ export function DiscoveryApp({
                         })
                       );
                     }}
-                    className={`rounded-xl border-2 border-[#111111] px-4 py-2 text-xs font-extrabold transition sm:text-sm ${
+                      className={`rounded-xl border-2 border-[#111111] px-4 py-2 text-xs font-extrabold transition sm:text-sm ${
                       !isSimilarView
                         ? "bg-[#D0FF00] text-[#111111] shadow-[3px_3px_0px_#111111]"
                         : "bg-white text-[#111111] hover:bg-[#FAFBF7]"
                     }`}
                   >
-                    Your 3 Picks
+                    Best Match{results.length > 1 ? ` (${results.length})` : ""}
                   </button>
 
                   <div
@@ -2783,107 +3129,111 @@ export function DiscoveryApp({
               )}
 
               {/* Notices */}
-              {!isSimilarView && (aiVibeSummary || relaxationNotice || apiNotice) && !activeLoading && (
-                <div className="my-2.5 space-y-2">
-                  {aiVibeSummary && (
-                    <div className="flex items-center justify-between gap-2 rounded-xl border-2 border-[#111111] bg-[#D0FF00]/45 px-3 py-1.5 text-xs font-bold text-[#111111]">
-                      <span className="inline-flex min-w-0 items-center gap-2">
-                        <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span className="truncate">Matched for: {aiVibeSummary}</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setAiVibeSummary(null)}
-                        aria-label="Dismiss AI vibe summary"
-                        className="shrink-0 rounded-lg p-1 hover:bg-[#111111]/10"
-                      >
-                        <X className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
-                  )}
-                  {relaxationNotice && (
-                    <div className="flex items-start gap-2.5 rounded-2xl border-2 border-[#111111] bg-[#00BCC8]/20 px-4 py-3 text-xs font-bold text-[#111111] sm:text-sm">
-                      <Info className="mt-0.5 h-4 w-4 shrink-0" />
-                      <span>{relaxationNotice}</span>
-                    </div>
-                  )}
-                  {apiNotice && (
-                    <div className="flex items-start gap-2.5 rounded-2xl border-2 border-[#111111] bg-[#D0FF00]/35 px-4 py-3 text-xs font-bold text-[#111111] sm:text-sm">
-                      <Info className="mt-0.5 h-4 w-4 shrink-0" />
-                      <span>{apiNotice}</span>
-                    </div>
-                  )}
-                </div>
-              )}
+              {!isSimilarView && !activeLoading && (() => {
+                const heroStreamStatus =
+                  activeMovies[0] && streamingPrefs.subscriptions.length > 0
+                    ? evaluateStreamingAvailability(
+                        activeMovies[0],
+                        streamingPrefs.region,
+                        streamingPrefs.subscriptions
+                      )
+                    : null;
+                const selectedSubNames = streamingPrefs.subscriptions
+                  .map(
+                    (id) =>
+                      COMMON_STREAMING_APPS.find((a) => a.id === id)?.label ?? id
+                  )
+                  .slice(0, 2)
+                  .join(" / ");
+                const subscriptionMismatchNotice =
+                  heroStreamStatus && heroStreamStatus.status !== "on_your_apps"
+                    ? heroStreamStatus.status === "other_apps"
+                      ? `Not included on ${selectedSubNames} (${getRegionDisplayShort(streamingPrefs.region)}) — streams on ${heroStreamStatus.otherProviders
+                          .slice(0, 2)
+                          .map((p) => p.name)
+                          .join(", ")}.`
+                      : `Could not confirm availability on ${selectedSubNames} (${getRegionDisplayShort(streamingPrefs.region)}) right now — check rent/buy options below.`
+                    : null;
 
-              {/* Anti-Rabbit-Hole Pacing Nudge & 0-Token Set Switcher */}
+                if (
+                  !aiVibeSummary &&
+                  !relaxationNotice &&
+                  !apiNotice &&
+                  !subscriptionMismatchNotice
+                ) {
+                  return null;
+                }
+
+                return (
+                  <div className="my-2.5 space-y-2">
+                    {aiVibeSummary && (
+                      <div className="flex items-center justify-between gap-2 rounded-xl border-2 border-[#111111] bg-[#D0FF00]/45 px-3 py-1.5 text-xs font-bold text-[#111111]">
+                        <span className="inline-flex min-w-0 items-center gap-2">
+                          <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span className="truncate">Matched for: {aiVibeSummary}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setAiVibeSummary(null)}
+                          aria-label="Dismiss AI vibe summary"
+                          className="shrink-0 rounded-lg p-1 hover:bg-[#111111]/10"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
+                    {subscriptionMismatchNotice && (
+                      <div className="flex items-start gap-2.5 rounded-2xl border-2 border-[#111111] bg-[#FFD400]/30 px-4 py-2.5 text-xs font-bold text-[#111111] sm:text-sm">
+                        <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>{subscriptionMismatchNotice}</span>
+                      </div>
+                    )}
+                    {relaxationNotice && (
+                      <div className="flex items-start gap-2.5 rounded-2xl border-2 border-[#111111] bg-[#00BCC8]/20 px-4 py-3 text-xs font-bold text-[#111111] sm:text-sm">
+                        <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>{relaxationNotice}</span>
+                      </div>
+                    )}
+                    {apiNotice && (
+                      <div className="flex items-start gap-2.5 rounded-2xl border-2 border-[#111111] bg-[#D0FF00]/35 px-4 py-3 text-xs font-bold text-[#111111] sm:text-sm">
+                        <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>{apiNotice}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* Anti-Rabbit-Hole Pacing Nudge (when refresh cap reached) */}
               {!isSimilarView &&
                 !activeLoading &&
                 activeMovies.length > 0 &&
                 (() => {
                   const pacing = getRefreshPacingState(vibeRefreshCount);
-                  const tieBreakerPool =
-                    slateHistory.length > 0 ? slateHistory.flat() : activeMovies;
-                  const showTieBreaker =
-                    tieBreakerPool.length >= 2 &&
-                    (vibeRefreshCount >= 1 || slateHistory.length >= 2);
-                  if (slateHistory.length <= 1 && !pacing.nudgeMessage && !showTieBreaker) {
-                    return null;
-                  }
+                  if (!pacing.nudgeMessage) return null;
                   return (
-                    <div className="mb-4 rounded-2xl border-2 border-[#111111] bg-white p-3.5 shadow-[3px_3px_0px_#111111] sm:p-4">
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        {slateHistory.length > 1 && (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="mr-1 text-[11px] font-extrabold uppercase tracking-wider text-[#4B4F58]">
-                              Explored Sets:
-                            </span>
-                            {slateHistory.map((slate, idx) => (
-                              <button
-                                key={`set-${idx}`}
-                                type="button"
-                                onClick={() => {
-                                  setActiveSlateIndex(idx);
-                                  setResults(slate);
-                                  setSlateFeedbackByMovieId({});
-                                  setLockedInMovieId(null);
-                                  afterLayoutPaint(() =>
-                                    scrollToElement(resultsSectionRef.current, {
-                                      align: "top",
-                                      offsetPx: 20,
-                                    })
-                                  );
-                                }}
-                                className={`rounded-lg border-2 border-[#111111] px-2.5 py-1 text-xs font-extrabold transition ${
-                                  activeSlateIndex === idx
-                                    ? "bg-[#D0FF00] text-[#111111] shadow-[2px_2px_0px_#111111]"
-                                    : "bg-[#FAFBF7] text-[#111111] hover:bg-[#00BCC8]/20"
-                                }`}
-                              >
-                                Set {idx + 1}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-
+                    <div className="mb-3 rounded-2xl border-2 border-[#111111] bg-white px-3.5 py-2.5 shadow-[3px_3px_0px_#111111]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-semibold leading-snug text-[#4B4F58]">
+                          {pacing.nudgeMessage}
+                        </p>
                         <div className="flex flex-wrap items-center gap-2">
-                          {showTieBreaker && (
+                          {tiebreakerPreview.optionB && (
                             <button
                               type="button"
                               onClick={() => setThisOrThatOpen(true)}
-                              className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-[#D0FF00] px-3 py-1.5 text-xs font-extrabold text-[#111111]"
+                              className="nb-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#D0FF00] px-3 text-xs font-extrabold text-[#111111]"
                             >
                               <Swords className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
                               Help Me Choose (A vs B)
                             </button>
                           )}
-
                           {pacing.stage === "paused" && (
                             <>
                               <button
                                 type="button"
                                 onClick={handlePickOneForMe}
-                                className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-[#00BCC8] px-3 py-1.5 text-xs font-extrabold text-[#111111]"
+                                className="nb-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#00BCC8] px-3 text-xs font-extrabold text-[#111111]"
                               >
                                 <Dices className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
                                 Random Tie-Breaker
@@ -2891,10 +3241,12 @@ export function DiscoveryApp({
                               <button
                                 type="button"
                                 onClick={() => {
+                                  setThisOrThatOpen(false);
+                                  setTicketStubMovie(null);
                                   pendingStepFocusRef.current = activeAiPrompt ? "edit_vibe" : "step";
                                   setStep(activeAiPrompt ? 1 : 3);
                                 }}
-                                className="nb-btn inline-flex items-center gap-1.5 rounded-xl bg-[#FAFBF7] px-3 py-1.5 text-xs font-extrabold text-[#111111]"
+                                className="nb-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#FAFBF7] px-3 text-xs font-extrabold text-[#111111]"
                               >
                                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                                 {activeAiPrompt ? "Try New Vibe" : "Adjust Filters"}
@@ -2903,12 +3255,6 @@ export function DiscoveryApp({
                           )}
                         </div>
                       </div>
-
-                      {pacing.nudgeMessage && (
-                        <p className="mt-2.5 text-xs font-semibold leading-relaxed text-[#4B4F58]">
-                          {pacing.nudgeMessage}
-                        </p>
-                      )}
                     </div>
                   );
                 })()}
@@ -2918,6 +3264,13 @@ export function DiscoveryApp({
                 <CinemaLoader
                   mode={isSimilarView ? "similar" : "main"}
                   anchorTitle={similarAnchor?.title}
+                  vibePrompt={activeAiPrompt}
+                  region={getRegionDisplayShort(streamingPrefs.region)}
+                  selectedAppLabels={streamingPrefs.subscriptions.map(
+                    (id) =>
+                      COMMON_STREAMING_APPS.find((a) => a.id === id)?.label ?? id
+                  )}
+                  watchingWith={watchingWith}
                 />
               )}
 
@@ -3007,9 +3360,9 @@ export function DiscoveryApp({
                 </div>
               )}
 
-              {/* Recommendations Layout: Single Highlighted Spotlight for Similar, or 1 Primary + 2 Alternatives for Main */}
+              {/* Recommendations Layout: Single Highlighted Spotlight for Similar, or 1 Hero + 1 Muted Backup for Main */}
               {!activeLoading && activeMovies.length > 0 && (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   {isSimilarView ? (
                     <div className="rounded-[32px] border-[3px] border-[#111111] bg-[#00BCC8] p-3.5 shadow-[6px_6px_0px_#111111] sm:p-5">
                       <div
@@ -3026,7 +3379,12 @@ export function DiscoveryApp({
                           focusTitleOnMount={swappedMovieId === activeMovies[0].id}
                           isLockedIn={lockedInMovieId === activeMovies[0].id}
                           liveSocialStats={liveSocialStatsById[activeMovies[0].id] ?? null}
+                          region={streamingPrefs.region}
+                          userSubscriptions={streamingPrefs.subscriptions}
+                          now={clockNow}
+                          timeCopy={timeCopy}
                           onLockInTonight={handleLockInTonight}
+                          onOpenTicketStub={handleOpenTicketStub}
                           onPreviewTrailer={handlePreviewTrailer}
                           onWatched={handleWatched}
                           onNotInterested={handleNotInterested}
@@ -3060,7 +3418,12 @@ export function DiscoveryApp({
                           focusTitleOnMount={swappedMovieId === activeMovies[0].id}
                           isLockedIn={lockedInMovieId === activeMovies[0].id}
                           liveSocialStats={liveSocialStatsById[activeMovies[0].id] ?? null}
+                          region={streamingPrefs.region}
+                          userSubscriptions={streamingPrefs.subscriptions}
+                          now={clockNow}
+                          timeCopy={timeCopy}
                           onLockInTonight={handleLockInTonight}
+                          onOpenTicketStub={handleOpenTicketStub}
                           onPreviewTrailer={handlePreviewTrailer}
                           onWatched={handleWatched}
                           onNotInterested={handleNotInterested}
@@ -3078,36 +3441,138 @@ export function DiscoveryApp({
                         />
                       </div>
 
-                      {activeMovies.length > 1 && (
-                        <div className="grid items-stretch gap-5 md:grid-cols-2">
-                          {activeMovies.slice(1, 3).map((movie) => (
-                            <div
-                              key={movie.id}
-                              className={`h-full ${
-                                replacingMovieId === movie.id
-                                  ? "pointer-events-none opacity-55 transition-opacity"
-                                  : "transition-opacity"
-                              }`}
-                            >
-                              <MovieResultCard
-                                movie={movie}
-                                isSaved={savedIdSet.has(movie.id)}
-                                isPulsing={pulsingMovieId === movie.id}
-                                focusTitleOnMount={swappedMovieId === movie.id}
-                                onPreviewTrailer={handlePreviewTrailer}
-                                onWatched={handleWatched}
-                                onNotInterested={handleNotInterested}
-                                onMoreLikeThis={handleMoreLikeThis}
-                                onToggleSave={handleToggleSave}
-                                onCardDisplayed={handleCardDisplayed}
-                                onCardMeaningfulView={handleCardMeaningfulView}
-                                onTrailerClick={handleTrailerClick}
-                                onStreamProviderClick={handleStreamProviderClick}
-                              />
+                      {/* 1 Hero + 1 Muted Backup Footer Peek + On-Demand Pool Drawer */}
+                      {(() => {
+                        const backupMovie = tiebreakerPreview.optionB;
+                        const totalUniquePoolCount = Array.from(
+                          new Map(
+                            sessionTiebreakerPool
+                              .filter((m) => !excludedIdSet.has(m.id))
+                              .map((m) => [m.id, m])
+                          ).values()
+                        ).length;
+                        const backupRuntime = backupMovie
+                          ? formatSafeRuntime(backupMovie.runtime)
+                          : null;
+
+                        if (!backupMovie && activeMovies.length <= 1) return null;
+
+                        return (
+                          <div className="space-y-4">
+                            <div className="nb-backup-bar flex flex-col gap-2.5 rounded-2xl border-2 border-[#111111] bg-white px-3.5 py-2.5 shadow-[3px_3px_0px_#111111] sm:flex-row sm:items-center sm:justify-between">
+                              <div className="min-w-0">
+                                {backupMovie ? (
+                                  <p className="truncate text-xs font-bold text-[#4B4F58] sm:text-sm">
+                                    <span className="font-extrabold uppercase tracking-wider text-[#111111]">
+                                      Backup option:
+                                    </span>{" "}
+                                    <span className="font-extrabold text-[#111111]">
+                                      {backupMovie.title}
+                                    </span>
+                                    {backupRuntime ? ` · ${backupRuntime}` : ""}
+                                    {totalUniquePoolCount > 2
+                                      ? ` · Pick 1 of ${totalUniquePoolCount}`
+                                      : ""}
+                                  </p>
+                                ) : (
+                                  <p className="text-xs font-bold text-[#4B4F58]">
+                                    Only 1 eligible match left in this filter.
+                                  </p>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                {backupMovie && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handlePromoteBackup(backupMovie)}
+                                      className="nb-btn inline-flex min-h-[38px] items-center justify-center rounded-xl bg-[#FAFBF7] px-3 text-xs font-extrabold text-[#111111]"
+                                    >
+                                      Switch to Backup
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setThisOrThatOpen(true)}
+                                      className="nb-btn inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#D0FF00] px-3 text-xs font-extrabold text-[#111111]"
+                                    >
+                                      <Swords
+                                        className="h-3.5 w-3.5 stroke-[2.5]"
+                                        aria-hidden="true"
+                                      />
+                                      Help Me Choose (A vs B)
+                                    </button>
+                                  </>
+                                )}
+                                {totalUniquePoolCount > 1 && (
+                                  <button
+                                    type="button"
+                                    aria-expanded={showAllBackups}
+                                    onClick={() => setShowAllBackups((v) => !v)}
+                                    className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border-2 border-[#111111] bg-white px-3 text-xs font-extrabold text-[#111111] hover:bg-[#00BCC8]/20"
+                                  >
+                                    <span>
+                                      {showAllBackups
+                                        ? "Hide Backups"
+                                        : `More Options (${totalUniquePoolCount - 1})`}
+                                    </span>
+                                    {showAllBackups ? (
+                                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                                    ) : (
+                                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                    )}
+                                  </button>
+                                )}
+                              </div>
                             </div>
-                          ))}
-                        </div>
-                      )}
+
+                            {showAllBackups && (
+                              <div className="grid items-stretch gap-5 md:grid-cols-2">
+                                {Array.from(
+                                  new Map(
+                                    [...activeMovies.slice(1), ...sessionTiebreakerPool]
+                                      .filter(
+                                        (m) =>
+                                          m.id !== activeMovies[0].id &&
+                                          !excludedIdSet.has(m.id)
+                                      )
+                                      .map((m) => [m.id, m])
+                                  ).values()
+                                ).map((movie) => (
+                                  <div
+                                    key={movie.id}
+                                    className={`h-full ${
+                                      replacingMovieId === movie.id
+                                        ? "pointer-events-none opacity-55 transition-opacity"
+                                        : "transition-opacity"
+                                    }`}
+                                  >
+                                    <MovieResultCard
+                                      movie={{ ...movie, role: "alternative" }}
+                                      isSaved={savedIdSet.has(movie.id)}
+                                      isPulsing={pulsingMovieId === movie.id}
+                                      focusTitleOnMount={swappedMovieId === movie.id}
+                                      region={streamingPrefs.region}
+                                      userSubscriptions={streamingPrefs.subscriptions}
+                                      now={clockNow}
+                                      timeCopy={timeCopy}
+                                      onPreviewTrailer={handlePreviewTrailer}
+                                      onWatched={handleWatched}
+                                      onNotInterested={handleNotInterested}
+                                      onMoreLikeThis={handleMoreLikeThis}
+                                      onToggleSave={handleToggleSave}
+                                      onCardDisplayed={handleCardDisplayed}
+                                      onCardMeaningfulView={handleCardMeaningfulView}
+                                      onTrailerClick={handleTrailerClick}
+                                      onStreamProviderClick={handleStreamProviderClick}
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </>
                   )}
                 </div>
@@ -3169,18 +3634,37 @@ export function DiscoveryApp({
         isLockedIn={
           trailerModalData ? lockedInMovieId === trailerModalData.movie.id : false
         }
+        ctaLabel={timeCopy.ctaLabel}
+        lockedLabel={timeCopy.lockedLabel}
         onClose={() => setTrailerModalData(null)}
-        onLockIn={handleLockInTonight}
+        onLockIn={handleOpenTicketStub}
         onSwapPick={(m) => handleNotInterested(m)}
         onStreamProviderClick={handleStreamProviderClick}
       />
 
-      {/* 2-Card Quick Tie-Breaker Modal */}
+      {/* Shareable Ticket Stub Modal */}
+      <TicketStubModal
+        movie={ticketStubMovie}
+        region={streamingPrefs.region}
+        userSubscriptions={streamingPrefs.subscriptions}
+        timeCopy={timeCopy}
+        now={clockNow}
+        onClose={() => setTicketStubMovie(null)}
+        onPickAgain={handlePickAgainFromStub}
+        onPreviewTrailer={handlePreviewTrailer}
+        onStreamProviderClick={handleStreamProviderClick}
+      />
+
+      {/* 1-Round Instant A vs B Tiebreaker Modal */}
       <ThisOrThatModal
         open={thisOrThatOpen}
-        candidates={
-          slateHistory.length > 0 ? slateHistory.flat() : activeMovies
-        }
+        activeMovie={activeMovies[0] ?? null}
+        activeSet={activeMovies}
+        sessionPool={sessionTiebreakerPool}
+        excludedIds={excludedIdSet}
+        region={streamingPrefs.region}
+        userSubscriptions={streamingPrefs.subscriptions}
+        now={clockNow}
         onClose={() => setThisOrThatOpen(false)}
         onSelectWinner={handleThisOrThatWinner}
       />

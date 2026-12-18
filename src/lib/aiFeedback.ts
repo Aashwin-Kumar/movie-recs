@@ -44,9 +44,22 @@ const AI_FEEDBACK_STORAGE_KEY = "filmrecommender_ai_feedback_v1";
 const MAX_FEEDBACK_ENTRIES = 50;
 
 function isBrowserStorageAvailable(): boolean {
-  return (
-    typeof window !== "undefined" && typeof window.localStorage !== "undefined"
-  );
+  try {
+    return (
+      typeof window !== "undefined" && typeof window.localStorage !== "undefined"
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function clearAiFeedback(): void {
+  if (!isBrowserStorageAvailable()) return;
+  try {
+    window.localStorage.removeItem(AI_FEEDBACK_STORAGE_KEY);
+  } catch {
+    // Ignore restricted storage errors cleanly
+  }
 }
 
 export function loadAiFeedback(): AiFeedbackEntry[] {

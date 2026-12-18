@@ -87,9 +87,18 @@ export function buildMovieSocialProof(
     };
   }
 
-  const rating = typeof movie.rating === "number" ? movie.rating : null;
-  const voteCount = typeof movie.voteCount === "number" ? movie.voteCount : null;
-  const popularity = typeof movie.popularity === "number" ? movie.popularity : null;
+  const rating =
+    typeof movie.rating === "number" && Number.isFinite(movie.rating) && movie.rating > 0
+      ? movie.rating
+      : null;
+  const voteCount =
+    typeof movie.voteCount === "number" && Number.isFinite(movie.voteCount) && movie.voteCount > 0
+      ? movie.voteCount
+      : null;
+  const popularity =
+    typeof movie.popularity === "number" && Number.isFinite(movie.popularity) && movie.popularity > 0
+      ? movie.popularity
+      : null;
 
   if (
     voteCount !== null &&
@@ -100,14 +109,14 @@ export function buildMovieSocialProof(
   ) {
     return {
       kind: "hidden_gem",
-      label: `Hidden gem · ${rating.toFixed(1)}/10 from ${formatCompactCount(voteCount)} viewers`,
+      label: `Under-the-radar · ${formatCompactCount(voteCount)} votes`,
     };
   }
 
   if (voteCount !== null && rating !== null && voteCount >= 2000 && rating >= 7.2) {
     return {
       kind: "verified_audience",
-      label: `Acclaimed by ${formatCompactCount(voteCount)} viewers`,
+      label: `Acclaimed · ${formatCompactCount(voteCount)} votes`,
     };
   }
 
@@ -121,7 +130,7 @@ export function buildMovieSocialProof(
   if (voteCount !== null && rating !== null && voteCount >= 500 && rating >= 6.8) {
     return {
       kind: "verified_audience",
-      label: `Rated ${rating.toFixed(1)}/10 by ${formatCompactCount(voteCount)} viewers`,
+      label: `Verified by ${formatCompactCount(voteCount)} viewers`,
     };
   }
 

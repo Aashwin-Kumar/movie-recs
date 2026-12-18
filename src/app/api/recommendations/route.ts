@@ -217,16 +217,16 @@ export async function POST(req: Request) {
 
   const request = sanitizeRequest(body);
 
-  // Detect region: Cloudflare geo header -> client locale region -> US fallback
+  // Detect region: explicit user choice -> Cloudflare geo header -> US fallback
   const cfCountry = req.headers.get("cf-ipcountry")?.trim().toUpperCase();
   const region =
+    request.region ??
     (cfCountry &&
     cfCountry !== "XX" &&
     cfCountry !== "T1" &&
     /^[A-Z]{2}$/.test(cfCountry)
       ? cfCountry
       : null) ??
-    request.region ??
     "US";
 
   let pool = FALLBACK_MOVIES;

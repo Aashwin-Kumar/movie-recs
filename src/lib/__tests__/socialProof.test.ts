@@ -15,7 +15,7 @@ test("buildMovieSocialProof enforces strict community thresholds and avoids fake
   );
   assert.deepEqual(badgeLow, {
     kind: "verified_audience",
-    label: "Acclaimed by 7,400+ viewers",
+    label: "Acclaimed · 7,400+ votes",
   });
 
   // Above threshold -> shows live FilmRecommender community stat
@@ -46,7 +46,7 @@ test("buildMovieSocialProof supports Day-1 hidden-gem, streaming, and safe null 
   });
   assert.deepEqual(gem, {
     kind: "hidden_gem",
-    label: "Hidden gem · 7.4/10 from 800+ viewers",
+    label: "Under-the-radar · 800+ votes",
   });
 
   const streaming = buildMovieSocialProof({
@@ -66,8 +66,15 @@ test("buildMovieSocialProof supports Day-1 hidden-gem, streaming, and safe null 
   });
   assert.deepEqual(ratedFallback, {
     kind: "verified_audience",
-    label: "Rated 6.9/10 by 600+ viewers",
+    label: "Verified by 600+ viewers",
   });
+
+  const zeroVotes = buildMovieSocialProof({
+    rating: 7.4,
+    voteCount: 0,
+    popularity: 5,
+  });
+  assert.equal(zeroVotes, null);
 
   const unknown = buildMovieSocialProof({
     rating: null,

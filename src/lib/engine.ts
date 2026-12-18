@@ -24,6 +24,7 @@ import {
 } from "./engineConfig.ts";
 import { composeMovieExplanation } from "./explanations.ts";
 import { isSameFranchise, pairwiseSimilarity } from "./similarity.ts";
+import { isExplicitOrAdultMovie } from "./vibeMeter.ts";
 import {
   GENRE_NAME_TO_ID,
   getMoodById,
@@ -423,8 +424,19 @@ export function rankRecommendations(
   const serverFilters = request.serverAppliedFilters;
   const requestedFormat = request.moreLikeMovie ? undefined : request.format;
 
+  const isFamilyNight = request.occasion === "family";
+  const allowFamilyHorror = isFamilyNight && request.mood === "horror";
+
   const applyFilters = (cfg: FilterConfig): MovieRecord[] =>
     eligibleBase.filter((m) => {
+      if (isFamilyNight && isExplicitOrAdultMovie(m)) return false;
+      if (
+        isFamilyNight &&
+        !allowFamilyHorror &&
+        (m.genreIds.includes(27) || m.genres.some((g) => g.toLowerCase() === "horror"))
+      ) {
+        return false;
+      }
       if (cfg.excludeShown && shownSet.has(m.id)) return false;
       if (
         cfg.useAnchorVibe &&

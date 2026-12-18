@@ -434,6 +434,16 @@ html[data-theme="dark"] .bg-\[\#D0FF00\]\/35 * {
   color: #e8f5b8 !important;
 }
 
+html[data-theme="dark"] .bg-\[\#FFD400\]\/30 {
+  background-color: rgba(217, 182, 38, 0.16) !important;
+  border-color: #d9b626 !important;
+  color: #f9ebc0 !important;
+}
+
+html[data-theme="dark"] .bg-\[\#FFD400\]\/30 * {
+  color: #f9ebc0 !important;
+}
+
 html[data-theme="dark"] .text-\[\#D0FF00\] {
   color: #b8dc35 !important;
 }
@@ -977,6 +987,267 @@ html[data-theme="dark"] .nb-example-card:hover:not(:disabled) .nb-example-arrow 
   color: #0d0e14 !important;
 }
 
+/* Vibe Meter & Backup Bar dark-mode polish */
+html[data-theme="dark"] .nb-vibe-chip {
+  background-color: #1c202e !important;
+  border-color: #464e6b !important;
+  color: #e4e8f5 !important;
+}
+
+/* Tactile Watching-With & Streaming App Chips */
+.nb-watch-chip {
+  border: 2px solid #111111;
+  background-color: #fafbf7;
+  color: #111111;
+  box-shadow: 2px 2px 0px #111111;
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 120ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.nb-watch-chip:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0px #111111;
+  background-color: #ffffff;
+}
+
+.nb-watch-chip:active {
+  transform: translate(1.5px, 1.5px);
+  box-shadow: 1px 1px 0px #111111;
+}
+
+.nb-watch-chip-active,
+.nb-watch-chip-active:hover {
+  background-color: #d0ff00;
+  color: #111111;
+  border-color: #111111;
+  box-shadow: 2.5px 2.5px 0px #111111;
+}
+
+.nb-app-chip {
+  border: 2px solid #111111;
+  background-color: #ffffff;
+  color: #111111;
+  box-shadow: 2px 2px 0px #111111;
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 120ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.nb-app-chip:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0px #111111;
+  background-color: #f4f7ec;
+}
+
+.nb-app-chip:active {
+  transform: translate(1.5px, 1.5px);
+  box-shadow: 1px 1px 0px #111111;
+}
+
+.nb-app-chip-selected,
+.nb-app-chip-selected:hover {
+  background-color: #00bcc8;
+  color: #111111;
+  border-color: #111111;
+  box-shadow: 2.5px 2.5px 0px #111111;
+}
+
+html[data-theme="dark"] .nb-watch-chip {
+  background-color: #1b1f2e !important;
+  border-color: #3f4763 !important;
+  color: #f3f5fc !important;
+  box-shadow: 2px 2px 0px #000000 !important;
+}
+
+html[data-theme="dark"] .nb-watch-chip > span:last-child {
+  color: #f3f5fc !important;
+}
+
+html[data-theme="dark"] .nb-watch-chip:hover {
+  background-color: #23283c !important;
+  border-color: #626e94 !important;
+  box-shadow: 3px 3px 0px #000000 !important;
+}
+
+html[data-theme="dark"] .nb-watch-chip-active,
+html[data-theme="dark"] .nb-watch-chip-active:hover {
+  background-color: #9ec226 !important;
+  border-color: #0b0c12 !important;
+  color: #0d0e14 !important;
+  box-shadow: 2.5px 2.5px 0px #000000, 0 0 14px rgba(158, 194, 38, 0.25) !important;
+}
+
+html[data-theme="dark"] .nb-watch-chip-active *,
+html[data-theme="dark"] .nb-watch-chip-active:hover * {
+  color: #0d0e14 !important;
+}
+
+html[data-theme="dark"] .nb-app-chip {
+  background-color: #1b1f2e !important;
+  border-color: #3f4763 !important;
+  color: #f3f5fc !important;
+  box-shadow: 2px 2px 0px #000000 !important;
+}
+
+html[data-theme="dark"] .nb-app-chip > span:nth-child(2) {
+  color: #f3f5fc !important;
+}
+
+html[data-theme="dark"] .nb-app-chip:hover {
+  background-color: #23283c !important;
+  border-color: #626e94 !important;
+  box-shadow: 3px 3px 0px #000000 !important;
+}
+
+html[data-theme="dark"] .nb-app-chip-selected,
+html[data-theme="dark"] .nb-app-chip-selected:hover {
+  background-color: #20a7b2 !important;
+  border-color: #0b0c12 !important;
+  color: #0d0e14 !important;
+  box-shadow: 2.5px 2.5px 0px #000000, 0 0 14px rgba(32, 167, 178, 0.25) !important;
+}
+
+html[data-theme="dark"] .nb-app-chip-selected > span:not(.nb-brand-tile),
+html[data-theme="dark"] .nb-app-chip-selected > span:not(.nb-brand-tile) * {
+  color: #0d0e14 !important;
+}
+
+html[data-theme="dark"] .nb-brand-tile {
+  border-color: #0b0c12 !important;
+}
+
+/* Luma Projection Booth & RPG Dialogue Loader */
+@keyframes lumaBob {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-1deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(1.5deg);
+  }
+}
+
+@keyframes reelSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes beamFlicker {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  45% {
+    opacity: 0.92;
+  }
+  52% {
+    opacity: 0.56;
+  }
+  65% {
+    opacity: 0.88;
+  }
+}
+
+@keyframes caretBounce {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+
+@keyframes loaderFactFade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.luma-bob {
+  animation: lumaBob 2.2s ease-in-out infinite;
+}
+
+.projector-reel-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: reelSpin 2.4s linear infinite;
+}
+
+.projector-reel-spin-fast {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: reelSpin 1.7s linear infinite;
+}
+
+.projector-beam {
+  animation: beamFlicker 1.9s ease-in-out infinite;
+}
+
+.dialogue-caret {
+  animation: caretBounce 0.9s ease-in-out infinite;
+}
+
+.nb-loader-fact-enter {
+  animation: loaderFactFade 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.nb-dialogue-box {
+  border: 2.5px solid #111111;
+  background-color: #fafbf7;
+  box-shadow: 4px 4px 0px #111111;
+}
+
+html[data-theme="dark"] .nb-dialogue-box {
+  background-color: #131622 !important;
+  border-color: #464e6b !important;
+  box-shadow: 4px 4px 0px #000000 !important;
+}
+
+.nb-dialogue-token {
+  display: inline;
+  border-radius: 0.375rem;
+  border: 1.5px solid #111111;
+  background-color: #d0ff00;
+  padding: 0.05rem 0.4rem;
+  font-weight: 800;
+  color: #111111;
+}
+
+.nb-dialogue-token-teal {
+  display: inline;
+  border-radius: 0.375rem;
+  border: 1.5px solid #111111;
+  background-color: #00bcc8;
+  padding: 0.05rem 0.4rem;
+  font-weight: 800;
+  color: #111111;
+}
+
+html[data-theme="dark"] .nb-dialogue-token {
+  background-color: #9ec226 !important;
+  border-color: #0b0c12 !important;
+  color: #0d0e14 !important;
+}
+
+html[data-theme="dark"] .nb-dialogue-token-teal {
+  background-color: #20a7b2 !important;
+  border-color: #0b0c12 !important;
+  color: #0d0e14 !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-step,
   .animate-ticket,
@@ -985,6 +1256,12 @@ html[data-theme="dark"] .nb-example-card:hover:not(:disabled) .nb-example-arrow 
   .nb-card-pulse,
   .nb-micro-bounce,
   .nb-skeleton-shimmer,
+  .luma-bob,
+  .projector-reel-spin,
+  .projector-reel-spin-fast,
+  .projector-beam,
+  .dialogue-caret,
+  .nb-loader-fact-enter,
   .theme-star-1,
   .theme-star-2 {
     animation: none !important;

@@ -13,6 +13,8 @@ import {
   getCloudflareAiBinding,
   type AiBinding,
 } from "./cloudflareAi.ts";
+import { validateAndGroundPitch } from "./pitchGrounding.ts";
+import { filterMoviesForWatchingWith, type WatchingWithMode } from "./vibeMeter.ts";
 
 /**
  * Fast-path Cloudflare Workers AI model (~2.2s vs ~16-32s on Gemma 4 26B)
@@ -139,7 +141,7 @@ export const STRUCTURED_VIBE_SYSTEM_PROMPT = [
   "- filters.family_friendly & max_certification: Respect youngest viewer ONLY when age/kids/parents/family/rating are mentioned (kids->'PG', parents/family->'PG-13'). Leave family_friendly:false and max_certification:null otherwise.",
   "- filters.based_on_true_story: Set true ONLY when the user asks for movies based on a true story, real life, real events, true crime, or biopics; recommend ONLY films genuinely rooted in documented real-life cases or people (NEVER fictional mockumentaries or faux found-footage hoaxes like The Poughkeepsie Tapes or The Blair Witch Project).",
   `- candidates: Exactly ${REQUIRED_CANDIDATE_COUNT} real theatrical films from DIFFERENT franchises. For 'Movies like [X]', match [X]'s core tone/theme/hook and EXCLUDE [X], sequels, and remakes. Unless animation/anime/cartoons are requested, return LIVE-ACTION only. Pair exact official titles with verified release years and respect max_runtime.`,
-  "- why: 25 to 35 words max (2 punchy sentences) citing specific tone, pacing, or narrative hook. ZERO spoilers (never reveal twists, endings, or villains), zero filler.",
+  "- why: ONE concise line (<= 20 words) explaining strictly why it fits the user's request based on tone/constraints. Do NOT summarize the plot (overview already shows underneath), NEVER invent character names or family relationships not in the plot, and avoid cliché phrases like 'complex web of', 'gripping, intense', or 'must navigate'.",
 ].join("\n");
 
 const GENRE_KEYWORDS: Array<[RegExp, string]> = [
@@ -198,6 +200,25 @@ function clampRuntimeMinutes(minutes: number, minVal = 45, maxVal = 240): number
   const rounded = Math.round(minutes);
   if (rounded < minVal || rounded > maxVal) return null;
   return rounded;
+}
+
+export function detectPromptContradiction(prompt: string): string | null {
+  const lower = prompt.toLowerCase();
+
+  // Feature-length runtime contradiction (< 45 min)
+  const shortMinMatch = lower.match(/\b(?:under|below|less than|<)\s*(\d{1,2})\s*(?:min|mins|minutes?)\b/i);
+  if (shortMinMatch && Number(shortMinMatch[1]) > 0 && Number(shortMinMatch[1]) < 45) {
+    return `Feature films under ${shortMinMatch[1]} minutes are rare — showing the shortest close matches instead.`;
+  }
+
+  // Conflicting tone/audience combos (e.g. cozy family + slasher/gore)
+  const wantsSafeFamily = /\b(cozy|cosy|wholesome|family|kids|children|all ages|g-rated)\b/i.test(lower);
+  const wantsExtremeHorror = /\b(slasher|gore|gory|splatter|torture|snuff|brutal horror)\b/i.test(lower);
+  if (wantsSafeFamily && wantsExtremeHorror) {
+    return "Those vibes pull in opposite directions — prioritizing safer mood matches over explicit gore.";
+  }
+
+  return null;
 }
 
 /**
@@ -380,12 +401,56 @@ const GENERIC_SEED_STOPWORDS = new Set([
   "anything",
 ]);
 
+const NEGATIVE_TERM_CLAUSE_PATTERN =
+  /\b(?:except|excluding|exclude|other than|anything but)\s+([^.!?\n;]+)/gi;
+
+function extractExcludedTerms(prompt: string): {
+  excludedTerms: string[];
+  cleanedPrompt: string;
+} {
+  const terms: string[] = [];
+  let cleaned = prompt;
+
+  for (const match of prompt.matchAll(NEGATIVE_TERM_CLAUSE_PATTERN)) {
+    const rawClause = (match[1] ?? "").trim();
+    cleaned = cleaned.replace(match[0], " ");
+    const parts = rawClause
+      .split(/\s*(?:,|\/|\bor\b|\band\b|&)\s*/i)
+      .map((part) =>
+        part
+          .toLowerCase()
+          .replace(/\b(?:any|all|the|movies?|films?|flicks?|shows?|starring|with|featuring)\b/gi, " ")
+          .replace(/[^a-z0-9\s'-]/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+      )
+      .filter((t) => t.length >= 3);
+
+    for (const term of parts) {
+      // Normalize simple plural "zombies" -> "zombie"
+      const normalized =
+        term.length >= 5 && term.endsWith("ies")
+          ? `${term.slice(0, -3)}y`
+          : term.length >= 5 && term.endsWith("s") && !term.endsWith("ss")
+            ? term.slice(0, -1)
+            : term;
+      if (normalized.length >= 3 && !terms.includes(normalized)) {
+        terms.push(normalized);
+      }
+    }
+  }
+
+  return { excludedTerms: terms.slice(0, 8), cleanedPrompt: cleaned };
+}
+
 function extractNegativeGenresAndCleanPrompt(prompt: string): {
   excludedGenres: string[];
+  excludedTerms: string[];
   positivePrompt: string;
 } {
   const excludedGenres: string[] = [];
-  let positivePrompt = prompt;
+  const { excludedTerms, cleanedPrompt } = extractExcludedTerms(prompt);
+  let positivePrompt = cleanedPrompt;
 
   for (const [pattern, genreName] of NEGATIVE_GENRE_PATTERNS) {
     if (pattern.test(positivePrompt)) {
@@ -397,7 +462,7 @@ function extractNegativeGenresAndCleanPrompt(prompt: string): {
     pattern.lastIndex = 0;
   }
 
-  return { excludedGenres, positivePrompt };
+  return { excludedGenres, excludedTerms, positivePrompt };
 }
 
 function extractSeedTitle(prompt: string): string | null {
@@ -424,7 +489,8 @@ const THEMATIC_KEYWORD_PATTERNS: Array<[RegExp, number]> = [
   [/\b(haunted\s+house)\b/i, 3358],
 ];
 
-  const { excludedGenres, positivePrompt } = extractNegativeGenresAndCleanPrompt(prompt);
+  const { excludedGenres, excludedTerms, positivePrompt } =
+    extractNegativeGenresAndCleanPrompt(prompt);
 
   const genres: string[] = [];
   for (const [re, genreName] of GENRE_KEYWORDS) {
@@ -489,7 +555,16 @@ const THEMATIC_KEYWORD_PATTERNS: Array<[RegExp, number]> = [
   const hiddenGem = /\b(hidden gem|underrated|obscure|under the radar|indie|lesser-?known)\b/i.test(
     prompt
   );
-  const wantsAnimation = genres.includes("Animation") && !excludedGenres.includes("Animation");
+  const explicitNoAnimation =
+    excludedGenres.includes("Animation") ||
+    /\b(live[- ]action|no animation|not animated)\b/i.test(prompt);
+  const mentionsAnimatedHeavySubject =
+    /\b(yeti|abominable|bigfoot|sasquatch|dragon|dragons|dinosaur|dinosaurs|fairy tale|monster|monsters|talking animals?)\b/i.test(
+      positivePrompt
+    );
+  const wantsAnimation =
+    !explicitNoAnimation &&
+    (genres.includes("Animation") || mentionsAnimatedHeavySubject);
 
   return {
     year_min: yearMin,
@@ -507,7 +582,41 @@ const THEMATIC_KEYWORD_PATTERNS: Array<[RegExp, number]> = [
     seed_title: seedTitle,
     keyword_ids: keywordIds,
     based_on_true_story: basedOnTrueStory,
+    excluded_terms: excludedTerms,
   };
+}
+
+const SPECIFIC_SUBJECT_CHECKS: ReadonlyArray<{
+  promptPattern: RegExp;
+  label: string;
+  matchPattern: RegExp;
+}> = [
+  { promptPattern: /\byeti\b/i, label: "yeti", matchPattern: /\b(yeti|abominable|migoo|bigfoot|sasquatch)\b/i },
+  { promptPattern: /\b(bigfoot|sasquatch)\b/i, label: "Bigfoot", matchPattern: /\b(bigfoot|sasquatch|yeti)\b/i },
+  { promptPattern: /\bsharks?\b/i, label: "shark", matchPattern: /\bsharks?\b/i },
+  { promptPattern: /\bsubmarines?\b/i, label: "submarine", matchPattern: /\b(submarines?|u-boat)\b/i },
+  { promptPattern: /\bvampires?\b/i, label: "vampire", matchPattern: /\bvampires?\b/i },
+  { promptPattern: /\bwerewol(?:f|ves)\b/i, label: "werewolf", matchPattern: /\b(werewol(?:f|ves)|lycan)\b/i },
+  { promptPattern: /\bdinosaurs?\b/i, label: "dinosaur", matchPattern: /\b(dinosaurs?|jurassic|t-rex)\b/i },
+  { promptPattern: /\bchess\b/i, label: "chess", matchPattern: /\bchess\b/i },
+];
+
+export function detectSubjectMismatchNotice(
+  prompt: string,
+  movies: MovieRecord[]
+): string | null {
+  if (!prompt || movies.length === 0) return null;
+  for (const subject of SPECIFIC_SUBJECT_CHECKS) {
+    if (!subject.promptPattern.test(prompt)) continue;
+    const anyMatches = movies.some((m) => {
+      const hay = `${m.title} ${m.overview || ""} ${(m.keywords ?? []).join(" ")}`;
+      return subject.matchPattern.test(hay);
+    });
+    if (!anyMatches) {
+      return `No exact "${subject.label}" movie matched all active filters — showing the closest atmosphere picks instead.`;
+    }
+  }
+  return null;
 }
 
 function extractTextFromAiEnvelope(json: Record<string, unknown>): string | null {
@@ -798,6 +907,27 @@ export function verifyMovieAgainstFilters(
     };
   }
 
+  if (filters.excluded_terms && filters.excluded_terms.length > 0) {
+    const searchable = [
+      movie.title,
+      movie.overview,
+      ...(movie.keywords ?? []),
+      movie.director ?? "",
+      ...(movie.cast ?? []).map((c) => `${c.name} ${c.character ?? ""}`),
+    ]
+      .join(" ")
+      .toLowerCase();
+
+    for (const term of filters.excluded_terms) {
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (new RegExp(`\\b${escaped}`, "i").test(searchable)) {
+        return {
+          ok: false,
+          reason: `excluded constraint "${term}" matched "${movie.title}"`,
+        };
+      }
+    }
+  }
   if (filters.excluded_genres && filters.excluded_genres.length > 0) {
     const excludedIds = filters.excluded_genres
       .map(resolveGenreNameToTmdbId)
@@ -1124,6 +1254,7 @@ export async function runDeterministicAiPipeline(
     excludeTitles?: string[];
     preferenceHints?: string[];
     region?: string;
+    watchingWith?: WatchingWithMode;
     requestId?: string;
     deps?: AiPipelineDeps;
   }
@@ -1153,6 +1284,7 @@ export async function runDeterministicAiPipeline(
     .map((h) => h.trim().slice(0, 120))
     .slice(0, 3);
   const region = options?.region ?? "US";
+  const watchingWith: WatchingWithMode = options?.watchingWith ?? "solo";
   const deps = options?.deps ?? {};
 
   // Warm LRU cache for fresh queries when using default live deps and no learned taste hints
@@ -1160,6 +1292,7 @@ export async function runDeterministicAiPipeline(
     excludeSet.size === 0 &&
     excludeTitles.length === 0 &&
     preferenceHints.length === 0 &&
+    watchingWith === "solo" &&
     !deps.callLlm &&
     !deps.searchCandidate &&
     !deps.discoverFallback;
@@ -1261,6 +1394,13 @@ export async function runDeterministicAiPipeline(
     return true;
   });
 
+  const isFamilyWatching =
+    Boolean(promptHardConstraints.family_friendly) || watchingWith === "family";
+  const effectiveMaxCert =
+    watchingWith === "family"
+      ? (promptHardConstraints.max_certification ?? "PG-13")
+      : (promptHardConstraints.max_certification ?? null);
+
   const effectiveFilters: StrictDiscoveryFilters = {
     year_min: promptHardConstraints.year_min,
     year_max: promptHardConstraints.year_max,
@@ -1273,11 +1413,12 @@ export async function runDeterministicAiPipeline(
     exclude_animation: excludeAnimation,
     language: promptHardConstraints.language ?? null,
     excluded_genres: promptExcluded,
-    family_friendly: Boolean(promptHardConstraints.family_friendly),
-    max_certification: promptHardConstraints.max_certification ?? null,
+    family_friendly: isFamilyWatching,
+    max_certification: effectiveMaxCert,
     seed_title: promptHardConstraints.seed_title ?? null,
     keyword_ids: promptHardConstraints.keyword_ids ?? [],
     based_on_true_story: Boolean(promptHardConstraints.based_on_true_story),
+    excluded_terms: promptHardConstraints.excluded_terms ?? [],
   };
 
   const needsDetailHydration =
@@ -1590,6 +1731,8 @@ export async function runDeterministicAiPipeline(
     };
   }
 
+  const contradictionWarning = detectPromptContradiction(prompt);
+
   const slotted = assignCardSlots(verified);
   let enriched = slotted;
   const unhydrated = slotted.filter((m) => !hydratedIds.has(m.id));
@@ -1609,17 +1752,46 @@ export async function runDeterministicAiPipeline(
     }
   }
 
+  // Respect room-safety filtering after enrichment & ground every pitch without clichés/hallucinations
+  const roomSafe = filterMoviesForWatchingWith(enriched, watchingWith, {
+    allowHorror: effectiveFilters.genres.some((g) => g.toLowerCase() === "horror"),
+  });
+  const finalMovies = roomSafe.length > 0 ? roomSafe : enriched;
+  const usedPitches: string[] = [];
+  const groundedMovies: RecommendedMovie[] = finalMovies.map((movie, idx) => {
+    const groundedPitch = validateAndGroundPitch({
+      rawPitch: movie.matchReason,
+      movie,
+      prompt,
+      filters: effectiveFilters,
+      slotIndex: idx,
+      usedPitches,
+    });
+    usedPitches.push(groundedPitch);
+    return {
+      ...movie,
+      role: idx === 0 ? ("primary" as const) : ("alternative" as const),
+      matchReason: groundedPitch,
+    };
+  });
+
+  const subjectMismatchWarning = detectSubjectMismatchNotice(prompt, finalMovies);
+  const combinedNotice =
+    [contradictionWarning, subjectMismatchWarning, relaxationNotice]
+      .filter((part): part is string => Boolean(part && part.trim().length > 0))
+      .join(" ") || null;
+
   const finalResult: Extract<AiPipelineResult, { ok: true }> = {
     ok: true,
     requestId,
     model: AI_VIBE_FAST_MODEL,
     vibe_summary: llmPayload.vibe_summary,
     filters: effectiveFilters,
-    recommendations: enriched,
+    recommendations: groundedMovies,
     source: "ai+tmdb",
     verifiedFromAiCount,
     backfilledCount,
-    relaxation_notice: relaxationNotice,
+    relaxation_notice: combinedNotice,
   };
 
   if (canUseCache) {

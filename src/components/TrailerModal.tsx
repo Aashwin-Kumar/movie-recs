@@ -8,6 +8,8 @@ interface TrailerModalProps {
   movie: RecommendedMovie | null;
   videoId: string | null;
   isLockedIn: boolean;
+  ctaLabel?: string;
+  lockedLabel?: string;
   onClose: () => void;
   onLockIn: (movie: RecommendedMovie) => void;
   onSwapPick: (movie: RecommendedMovie) => void;
@@ -26,6 +28,8 @@ export function TrailerModal({
   movie,
   videoId,
   isLockedIn,
+  ctaLabel = "Watch This Tonight",
+  lockedLabel = "Selected for Tonight",
   onClose,
   onLockIn,
   onSwapPick,
@@ -183,7 +187,7 @@ export function TrailerModal({
               }`}
             >
               <Check className="h-4 w-4 stroke-[2.75]" aria-hidden="true" />
-              {isLockedIn ? "Selected for Tonight" : "Watch This Tonight"}
+              {isLockedIn ? lockedLabel : ctaLabel}
             </button>
           </div>
         </div>

@@ -22,7 +22,7 @@ export function BrandLogoMark({
       ? "h-16 w-auto sm:h-20"
       : size === "footer"
         ? "h-6 w-auto"
-        : "h-8 w-auto min-[390px]:h-9 sm:h-11 md:h-12";
+        : "h-7 w-auto min-[375px]:h-8 min-[400px]:h-9 sm:h-11 md:h-12";
 
   const shadowClasses = onDark
     ? "drop-shadow-[0_2px_8px_rgba(0,0,0,0.65)]"
@@ -63,19 +63,19 @@ export function BrandLogoLockup({ onDark = false }: BrandLogoLockupProps) {
     : "text-[#111111]";
 
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5 sm:gap-2.5">
+    <span className="inline-flex min-w-0 items-center gap-1 min-[375px]:gap-1.5 sm:gap-2.5">
       <BrandLogoMark onDark={onDark} size="header" />
       <span
         className={`flex min-w-0 flex-col items-start justify-center select-none ${textColor}`}
       >
-        <span className="inline-flex items-baseline gap-0.5 font-display text-[17px] uppercase leading-[0.88] tracking-tight sm:gap-1 sm:text-[22px] md:text-[24px]">
+        <span className="inline-flex items-baseline gap-0.5 font-display text-[15px] uppercase leading-[0.88] tracking-tight min-[375px]:text-[17px] sm:gap-1 sm:text-[22px] md:text-[24px]">
           <span>FILM</span>
           <span
             aria-hidden="true"
             className="inline-block h-1.5 w-1.5 rounded-[2px] border border-[#111111] bg-[#D0FF00] sm:h-2 sm:w-2"
           />
         </span>
-        <span className="mt-[2px] block font-sans text-[10px] font-extrabold lowercase leading-none tracking-[0.02em] sm:mt-[3px] sm:text-[12px] sm:tracking-[0.025em] md:text-[13px]">
+        <span className="mt-[2px] block font-sans text-[9.5px] font-extrabold lowercase leading-none tracking-[0.015em] min-[375px]:text-[10px] sm:mt-[3px] sm:text-[12px] sm:tracking-[0.025em] md:text-[13px]">
           recommender
         </span>
       </span>

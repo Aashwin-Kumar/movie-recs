@@ -2,6 +2,14 @@ import { NextResponse } from "next/server";
 import { runDeterministicAiPipeline } from "@/lib/aiPipeline";
 import { validateVibeInput } from "@/lib/inputGate";
 import { createRequestId, logStructuredError } from "@/lib/logger";
+import type { WatchingWithMode } from "@/lib/vibeMeter";
+
+const VALID_WATCHING_WITH = new Set<WatchingWithMode>([
+  "solo",
+  "date",
+  "friends",
+  "family",
+]);
 
 export async function POST(req: Request) {
   const requestId = createRequestId();
@@ -13,6 +21,7 @@ export async function POST(req: Request) {
     excludeTitles?: unknown;
     preferenceHints?: unknown;
     region?: unknown;
+    watchingWith?: unknown;
   };
   try {
     body = (await req.json()) as {
@@ -22,6 +31,7 @@ export async function POST(req: Request) {
       excludeTitles?: unknown;
       preferenceHints?: unknown;
       region?: unknown;
+      watchingWith?: unknown;
     };
   } catch {
     logStructuredError({
@@ -88,20 +98,27 @@ export async function POST(req: Request) {
       ? body.region.trim().toUpperCase()
       : null;
   const region =
+    bodyRegion ??
     (cfCountry &&
     cfCountry !== "XX" &&
     cfCountry !== "T1" &&
     /^[A-Z]{2}$/.test(cfCountry)
       ? cfCountry
       : null) ??
-    bodyRegion ??
     "US";
+
+  const watchingWith: WatchingWithMode =
+    typeof body.watchingWith === "string" &&
+    VALID_WATCHING_WITH.has(body.watchingWith as WatchingWithMode)
+      ? (body.watchingWith as WatchingWithMode)
+      : "solo";
 
   const result = await runDeterministicAiPipeline(gate.normalized, {
     excludeIds,
     excludeTitles,
     preferenceHints,
     region,
+    watchingWith,
     requestId,
   });
 

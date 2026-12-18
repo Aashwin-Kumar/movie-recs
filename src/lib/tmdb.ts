@@ -1419,6 +1419,7 @@ export interface StrictDiscoveryFilters {
   seed_title?: string | null;
   keyword_ids?: number[];
   based_on_true_story?: boolean;
+  excluded_terms?: string[];
 }
 
 const NON_ENGLISH_DISCOVER_LANGUAGES =

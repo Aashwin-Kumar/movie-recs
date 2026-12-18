@@ -1,0 +1,55 @@
+{
+  "updatedAt": "2026-12-18T10:06:36.459Z",
+  "items": [
+    {
+      "id": "news-1",
+      "type": "news",
+      "text": "Cinema buzz: Global Box Office to Slip to $34.9 Billion in 2027 as China Rebounds, Gower Street Predicts"
+    },
+    {
+      "id": "news-2",
+      "type": "news",
+      "text": "Now playing: ‘Golden Eve’ Moves to Bigger Room as Al Pacino, Carol Burnett and Samuel L. Jackson Celebrate Sylvester…"
+    },
+    {
+      "id": "news-3",
+      "type": "news",
+      "text": "Cinema buzz: ‘Avengers: Doomsday’ Cast: All the Deaths and Who Survives for ‘Secret Wars’"
+    },
+    {
+      "id": "news-4",
+      "type": "news",
+      "text": "Now playing: Robert Pattinson and Matt Reeves to Produce Remake of ‘The Hidden’ at New Line"
+    },
+    {
+      "id": "news-5",
+      "type": "news",
+      "text": "Cinema buzz: ‘Avengers: Doomsday’ Ending Explained: [SPOILER] Returns and What That Credits Scene Means for ‘Secret…"
+    },
+    {
+      "id": "news-6",
+      "type": "news",
+      "text": "Now playing: ‘Drag Race Philippines All Stars’ Edition to Premiere on WOW Presents Plus in 2027 (EXCLUSIVE)"
+    },
+    {
+      "id": "news-7",
+      "type": "news",
+      "text": "Cinema buzz: Oscar Predictions: ‘You Can See Everything,’ Christopher Nolan, John Malkovich and Julianne Moore Lead…"
+    },
+    {
+      "id": "news-8",
+      "type": "news",
+      "text": "Now playing: Is ‘Digger’ Back From the Dead? Five Oscar Shortlists Have Tom Cruise’s Box Office Bomb in the Best…"
+    },
+    {
+      "id": "news-9",
+      "type": "news",
+      "text": "Cinema buzz: ‘Dune 3’ Cast Guide: All the New and Returning Characters on Arrakis"
+    },
+    {
+      "id": "news-10",
+      "type": "news",
+      "text": "Now playing: Enter the Pixar Brain Trust with ‘Inside Out 2’ Writer Meg LeFauve"
+    }
+  ]
+}
