@@ -1,7 +1,7 @@
 {
   "name": "Film Recommender",
   "short_name": "Film Recommender",
-  "description": "Stop scrolling Netflix & Prime for 40 minutes. Tell our AI your mood for 3 verified movie picks with trailers, streaming & finish times. Free, no signup.",
+  "description": "Stop scrolling Netflix & Prime for 40 minutes. Tell our AI your mood for 3 verified movie picks with trailers & streaming links. Free, no signup.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FAFBF7",

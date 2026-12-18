@@ -7,7 +7,6 @@ import type { RecommendedMovie } from "@/types/movie";
 interface TrailerModalProps {
   movie: RecommendedMovie | null;
   videoId: string | null;
-  creditsRollLabel: string | null;
   isLockedIn: boolean;
   onClose: () => void;
   onLockIn: (movie: RecommendedMovie) => void;
@@ -15,10 +14,17 @@ interface TrailerModalProps {
   onStreamProviderClick?: (movie: RecommendedMovie) => void;
 }
 
+function formatModalRuntime(minutes: number | null): string | null {
+  if (!minutes || minutes <= 0) return null;
+  const hrs = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  if (hrs === 0) return `${mins}m`;
+  return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
+}
+
 export function TrailerModal({
   movie,
   videoId,
-  creditsRollLabel,
   isLockedIn,
   onClose,
   onLockIn,
@@ -67,12 +73,12 @@ export function TrailerModal({
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-full border-2 border-[#111111] bg-[#D0FF00] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#111111]">
                 <Sparkles className="h-3 w-3" aria-hidden="true" />
-                30-Sec Vibe Check
+                Official Trailer
               </span>
-              {creditsRollLabel && (
+              {formatModalRuntime(movie.runtime) && (
                 <span className="inline-flex items-center gap-1 rounded-full border-2 border-[#111111] bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#111111]">
                   <Clock className="h-3 w-3 text-[#008C96]" aria-hidden="true" />
-                  {creditsRollLabel}
+                  {formatModalRuntime(movie.runtime)}
                 </span>
               )}
             </div>
@@ -163,7 +169,7 @@ export function TrailerModal({
               className="nb-btn inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-white px-4 text-xs font-extrabold text-[#111111] sm:text-sm"
             >
               <RefreshCw className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
-              Not Tonight · Swap
+              Swap Pick
             </button>
 
             <button
@@ -177,7 +183,7 @@ export function TrailerModal({
               }`}
             >
               <Check className="h-4 w-4 stroke-[2.75]" aria-hidden="true" />
-              {isLockedIn ? "Locked In for Tonight" : "Watch This Tonight"}
+              {isLockedIn ? "Selected for Tonight" : "Watch This Tonight"}
             </button>
           </div>
         </div>

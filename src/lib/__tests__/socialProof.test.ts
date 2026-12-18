@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  buildMovieSocialProof,
-  extractYouTubeVideoId,
-  formatCreditsRollTime,
-} from "../socialProof.ts";
+import { buildMovieSocialProof, extractYouTubeVideoId } from "../socialProof.ts";
 
 test("buildMovieSocialProof enforces strict community thresholds and avoids fake/tiny numbers", () => {
   // Below threshold (tiny counts like 2 or 4 must NOT be shown) -> falls back to verifiable TMDB proof
@@ -29,7 +25,7 @@ test("buildMovieSocialProof enforces strict community thresholds and avoids fake
   );
   assert.deepEqual(badgeLiveLocked, {
     kind: "community",
-    label: "14 people locked this in tonight",
+    label: "14 people picked this tonight",
   });
 
   const badgeLiveRatio = buildMovieSocialProof(
@@ -50,7 +46,7 @@ test("buildMovieSocialProof supports Day-1 hidden-gem, streaming, and safe null 
   });
   assert.deepEqual(gem, {
     kind: "hidden_gem",
-    label: "Under-the-radar favorite · 7.4/10 from 800+ viewers",
+    label: "Hidden gem · 7.4/10 from 800+ viewers",
   });
 
   const streaming = buildMovieSocialProof({
@@ -79,14 +75,6 @@ test("buildMovieSocialProof supports Day-1 hidden-gem, streaming, and safe null 
     popularity: null,
   });
   assert.equal(unknown, null);
-});
-
-test("formatCreditsRollTime computes local 12-hour clock accurately including midnight rollover", () => {
-  const base = new Date(2026, 11, 17, 22, 30, 0);
-  assert.equal(formatCreditsRollTime(118, base), "Credits roll at 12:28 AM");
-  assert.equal(formatCreditsRollTime(90, new Date(2026, 11, 17, 13, 5, 0)), "Credits roll at 2:35 PM");
-  assert.equal(formatCreditsRollTime(null, base), null);
-  assert.equal(formatCreditsRollTime(0, base), null);
 });
 
 test("extractYouTubeVideoId parses watch/short/embed URLs and rejects search fallback URLs", () => {

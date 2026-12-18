@@ -52,7 +52,7 @@ export function buildMovieSocialProof(
   if (lockedIn >= SOCIAL_PROOF_THRESHOLDS.MIN_LOCKED_IN_24H) {
     return {
       kind: "community",
-      label: `${lockedIn} people locked this in tonight`,
+      label: `${lockedIn} people picked this tonight`,
     };
   }
 
@@ -100,7 +100,7 @@ export function buildMovieSocialProof(
   ) {
     return {
       kind: "hidden_gem",
-      label: `Under-the-radar favorite · ${rating.toFixed(1)}/10 from ${formatCompactCount(voteCount)} viewers`,
+      label: `Hidden gem · ${rating.toFixed(1)}/10 from ${formatCompactCount(voteCount)} viewers`,
     };
   }
 
@@ -126,30 +126,6 @@ export function buildMovieSocialProof(
   }
 
   return null;
-}
-
-/**
- * Computes the local wall-clock time the credits roll if playback starts now.
- */
-export function formatCreditsRollTime(
-  runtimeMinutes: number | null | undefined,
-  now: Date = new Date()
-): string | null {
-  if (
-    typeof runtimeMinutes !== "number" ||
-    !Number.isFinite(runtimeMinutes) ||
-    runtimeMinutes <= 0
-  ) {
-    return null;
-  }
-
-  const end = new Date(now.getTime() + Math.round(runtimeMinutes) * 60_000);
-  const hours24 = end.getHours();
-  const minutes = end.getMinutes();
-  const period = hours24 >= 12 ? "PM" : "AM";
-  const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
-  const paddedMins = String(minutes).padStart(2, "0");
-  return `Credits roll at ${hours12}:${paddedMins} ${period}`;
 }
 
 const YOUTUBE_ID_PATTERN = /^[a-zA-Z0-9_-]{11}$/;

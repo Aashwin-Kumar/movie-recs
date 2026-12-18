@@ -110,10 +110,7 @@ import { HistoryDrawer } from "./HistoryDrawer";
 import { ThisOrThatModal } from "./ThisOrThatModal";
 import { TrailerModal } from "./TrailerModal";
 import { WelcomeScreen } from "./WelcomeScreen";
-import {
-  formatCreditsRollTime,
-  type LiveMovieSocialStats,
-} from "@/lib/socialProof";
+import { type LiveMovieSocialStats } from "@/lib/socialProof";
 import { CinemaLoader } from "./CinemaLoader";
 import { ThemeToggle } from "./ThemeToggle";
 import { BrandLogoLockup, BrandLogoMark } from "./BrandLogo";
@@ -1243,7 +1240,7 @@ export function DiscoveryApp({
     afterLayoutPaint(() =>
       scrollToElement(resultsSectionRef.current, { align: "top", offsetPx: 20 })
     );
-    showToast(`Luma picked "${pick.title}" (${pick.releaseYear}) for tonight!`);
+    showToast(`Picked "${pick.title}" (${pick.releaseYear}) for tonight!`);
   };
 
   const handlePreviewTrailer = useCallback(
@@ -1297,7 +1294,7 @@ export function DiscoveryApp({
       movie_id: movie.id,
       movie_title: movie.title,
     });
-    showToast("Great taste. Future picks will match that energy.");
+    showToast("Noted — we'll suggest more movies like this.");
   };
 
   const handleNotInterested = (movie: RecommendedMovie) => {
@@ -1680,7 +1677,7 @@ export function DiscoveryApp({
     const unlocking = lockedInMovieId === movie.id;
     if (unlocking) {
       setLockedInMovieId(null);
-      showToast("Pick unlocked. Take your time or swap it out.");
+      showToast("Selection cleared.");
       return;
     }
 
@@ -1701,7 +1698,7 @@ export function DiscoveryApp({
       movie_title: movie.title,
       slot_role: movie.slotRole ?? "primary",
     });
-    showToast(`Movie night locked in! Enjoy "${movie.title}".`);
+    showToast(`Selected "${movie.title}" for tonight!`);
   };
 
   const handleThisOrThatWinner = (winner: RecommendedMovie) => {
@@ -2600,7 +2597,7 @@ export function DiscoveryApp({
                     {isSimilarView ? (
                       <span className="inline-flex items-center gap-1 rounded-lg border-2 border-[#111111] bg-[#111111] px-2.5 py-0.5 text-[#D0FF00]">
                         <Sparkles className="h-3 w-3" aria-hidden="true" />
-                        SAME-VIBE SPOTLIGHT
+                        SIMILAR MOVIES
                       </span>
                     ) : activeAiPrompt !== null ? (
                       <span className="inline-flex items-center gap-1 rounded-lg border-2 border-[#111111] bg-[#D0FF00] px-2.5 py-0.5 text-[#111111]">
@@ -2963,7 +2960,7 @@ export function DiscoveryApp({
                   <p className="font-display text-xl uppercase text-[#111111]">
                     {isSimilarView
                       ? "No more close tonal matches left!"
-                      : "You've cleared our top shelf for this vibe!"}
+                      : "No more unseen picks for this filter."}
                   </p>
                   <p className="mx-auto mt-2 max-w-md text-sm font-medium text-[#4B4F58]">
                     {isSimilarView
@@ -3159,7 +3156,7 @@ export function DiscoveryApp({
               onClick={() => handleSeenLovedCalibration(seenCalibrationMovie)}
               className="rounded-lg border border-[#111111] bg-[#D0FF00] px-2.5 py-1 text-[11px] font-extrabold text-[#111111] transition hover:bg-[#00BCC8]"
             >
-              Loved it → tune closer
+              Liked it → show similar
             </button>
           )}
         </div>
@@ -3169,11 +3166,6 @@ export function DiscoveryApp({
       <TrailerModal
         movie={trailerModalData?.movie ?? null}
         videoId={trailerModalData?.videoId ?? null}
-        creditsRollLabel={
-          trailerModalData
-            ? formatCreditsRollTime(trailerModalData.movie.runtime)
-            : null
-        }
         isLockedIn={
           trailerModalData ? lockedInMovieId === trailerModalData.movie.id : false
         }

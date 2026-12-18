@@ -11,7 +11,7 @@ import {
 export const metadata: Metadata = {
   title: "Film Recommender — Pick Your Movie in 15 Seconds (Free AI)",
   description:
-    "Stop scrolling Netflix & Prime for 40 minutes. Tell our AI your mood for 3 verified movie picks with trailers, streaming & finish times. Free, no signup.",
+    "Stop scrolling Netflix & Prime for 40 minutes. Tell our AI your mood for 3 verified movie picks with trailers & streaming links. Free, no signup.",
   alternates: {
     canonical: buildCanonicalUrl("/"),
   },
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     siteName: "Film Recommender",
     title: "Film Recommender — Pick Your Movie in 15 Seconds (Free AI)",
     description:
-      "Stop scrolling Netflix & Prime for 40 minutes. Tell our AI your mood for 3 verified movie picks with trailers, streaming & finish times. Free, no signup.",
+      "Stop scrolling Netflix & Prime for 40 minutes. Tell our AI your mood for 3 verified movie picks with trailers & streaming links. Free, no signup.",
     url: buildCanonicalUrl("/"),
     type: "website",
     images: [DEFAULT_OG_IMAGE],
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Film Recommender — Pick Your Movie in 15 Seconds (Free AI)",
     description:
-      "Stop scrolling Netflix & Prime for 40 minutes. Tell our AI your mood for 3 verified movie picks with trailers, streaming & finish times. Free, no signup.",
+      "Stop scrolling Netflix & Prime for 40 minutes. Tell our AI your mood for 3 verified movie picks with trailers & streaming links. Free, no signup.",
     images: [DEFAULT_OG_IMAGE.url],
   },
 };

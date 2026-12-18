@@ -42,7 +42,6 @@ import {
 import {
   buildMovieSocialProof,
   extractYouTubeVideoId,
-  formatCreditsRollTime,
   type LiveMovieSocialStats,
 } from "@/lib/socialProof";
 import { LANGUAGE_LABEL_MAP } from "@/lib/taxonomy";
@@ -140,11 +139,6 @@ export function MovieResultCard({
   const [trayActivityTick, setTrayActivityTick] = useState(0);
   const [spotOnBounce, setSpotOnBounce] = useState(false);
   const [saveBounce, setSaveBounce] = useState(false);
-  const [creditsRollLabel, setCreditsRollLabel] = useState<string | null>(null);
-
-  useEffect(() => {
-    setCreditsRollLabel(formatCreditsRollTime(movie.runtime));
-  }, [movie.id, movie.runtime]);
 
   // Close follow-up tray whenever the card switches to a new movie
   useEffect(() => {
@@ -433,11 +427,6 @@ export function MovieResultCard({
                     {runtimeLabel}
                   </span>
                 )}
-                {creditsRollLabel && (
-                  <span className="inline-flex items-center gap-1 rounded-lg border-2 border-[#111111] bg-[#D0FF00]/30 px-2 py-0.5">
-                    {creditsRollLabel}
-                  </span>
-                )}
                 <span className="rounded-lg border-2 border-[#111111] bg-[#FAFBF7] px-2 py-0.5">
                   {languageLabel}
                 </span>
@@ -468,7 +457,7 @@ export function MovieResultCard({
                         <span className="inline-flex h-4 w-4 items-center justify-center rounded border-[1.5px] border-[#111111] bg-[#D0FF00] text-[#111111]">
                           <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
                         </span>
-                        THE PITCH
+                        WHY THIS MOVIE
                       </span>
                       {socialProof && (
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#008C96]">
@@ -496,11 +485,11 @@ export function MovieResultCard({
                           <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
                         </span>
                         <span className="font-display text-xs uppercase tracking-wide text-[#111111] sm:text-[13px]">
-                          WHAT NAILED IT?
+                          WHAT MADE IT FIT?
                         </span>
                       </div>
                       <p className="mt-1 text-[11px] font-semibold text-[#4B4F58]">
-                        Tell us what made this spot on
+                        Optional — helps tune future picks
                       </p>
                     </div>
                     <button
@@ -553,7 +542,7 @@ export function MovieResultCard({
                   {feedbackState?.spotOnReason && (
                     <p className="mt-2 flex items-center gap-1.5 text-xs font-bold text-[#008C96]">
                       <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      Noted! Luma will remember this.
+                      Saved — future picks will adapt.
                     </p>
                   )}
                 </div>
@@ -702,8 +691,7 @@ export function MovieResultCard({
                         <Check className="h-3.5 w-3.5 stroke-[2.75]" aria-hidden="true" />
                       </span>
                       <span>
-                        Tonight&apos;s pick is locked in!
-                        {creditsRollLabel ? ` ${creditsRollLabel}.` : ""}
+                        Selected for tonight!
                       </span>
                     </span>
                     {onLockInTonight && (
@@ -712,7 +700,7 @@ export function MovieResultCard({
                         onClick={() => onLockInTonight(movie)}
                         className="text-[11px] font-extrabold underline decoration-2 underline-offset-2 hover:opacity-80"
                       >
-                        Unlock
+                        Undo
                       </button>
                     )}
                   </div>
@@ -731,7 +719,7 @@ export function MovieResultCard({
                       }`}
                     >
                       <Check className="h-3.5 w-3.5 stroke-[2.75] sm:h-4 sm:w-4" aria-hidden="true" />
-                      {isLockedIn ? "Locked In" : "Watch This Tonight"}
+                      {isLockedIn ? "Watching Tonight" : "Watch This Tonight"}
                     </button>
                   )}
 
@@ -917,7 +905,7 @@ export function MovieResultCard({
                 <span className="inline-flex h-4 w-4 items-center justify-center rounded border border-[#111111] bg-[#D0FF00] text-[#111111]">
                   <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
                 </span>
-                THE PITCH
+                WHY THIS MOVIE
               </span>
             </div>
             <p className="text-xs font-semibold leading-snug text-[#111111]">

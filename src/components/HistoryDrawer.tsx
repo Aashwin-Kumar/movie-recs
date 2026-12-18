@@ -117,7 +117,7 @@ export function HistoryDrawer({
               </p>
               <p className="mt-1 text-xs font-medium text-[#4B4F58]">
                 {activeTab === "watchlist"
-                  ? "Your rainy-day stash is empty. Tap Save for Later on anything you want to keep — zero signup, stored privately on this device."
+                  ? "Your watchlist is empty. Tap Save for Later on any movie to keep it here — stored privately on this device."
                   : activeTab === "watched"
                   ? "Movies you mark Seen It won't be suggested again."
                   : "Movies you skip stay out of your future picks."}

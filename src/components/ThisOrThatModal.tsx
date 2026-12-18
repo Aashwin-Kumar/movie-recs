@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Clock, RotateCcw, Sparkles, Star, Swords, X } from "lucide-react";
 import type { RecommendedMovie } from "@/types/movie";
-import { formatCreditsRollTime } from "@/lib/socialProof";
 import { MoviePoster } from "./MoviePoster";
 
 interface ThisOrThatModalProps {
@@ -119,16 +118,16 @@ export function ThisOrThatModal({
             <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#111111] bg-[#D0FF00] px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[#111111]">
               <Swords className="h-3.5 w-3.5" aria-hidden="true" />
               {winner
-                ? "Decision Settled"
-                : `Quick Face-Off · Round ${Math.min(round, totalRounds)} of ${totalRounds}`}
+                ? "Your Pick"
+                : `Round ${Math.min(round, totalRounds)} of ${totalRounds}`}
             </span>
             <h2 className="mt-2 font-display text-xl uppercase leading-tight text-[#111111] sm:text-2xl">
-              {winner ? "Tonight's Winner Is Ready" : "Which vibe wins tonight?"}
+              {winner ? "Your Movie for Tonight" : "Pick Between These Two"}
             </h2>
             <p className="mt-0.5 text-xs font-medium text-[#4B4F58]">
               {winner
-                ? "No more scrolling. Lock this in and press play."
-                : "Go with your gut — two fast picks instead of overthinking."}
+                ? "Ready to watch."
+                : "Tap the movie you'd rather watch right now."}
             </p>
           </div>
 
@@ -170,11 +169,10 @@ export function ThisOrThatModal({
                 <h3 className="mt-2 font-display text-2xl uppercase leading-tight text-[#111111]">
                   {winner.title} ({winner.releaseYear})
                 </h3>
-                {formatCreditsRollTime(winner.runtime) && (
+                {formatShortRuntime(winner.runtime) && (
                   <p className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-[#008C96]">
                     <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                    {formatShortRuntime(winner.runtime)} ·{" "}
-                    {formatCreditsRollTime(winner.runtime)}
+                    {formatShortRuntime(winner.runtime)}
                   </p>
                 )}
                 <p className="mt-2 text-xs font-semibold leading-snug text-[#33363F] sm:text-sm">
@@ -252,7 +250,7 @@ export function ThisOrThatModal({
                       }`}
                     >
                       <Check className="h-4 w-4 stroke-[2.75]" aria-hidden="true" />
-                      This One Wins
+                      Pick This One
                     </button>
                   </div>
                 );

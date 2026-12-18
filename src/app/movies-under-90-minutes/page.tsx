@@ -40,12 +40,12 @@ export default async function MoviesUnder90MinutesPage() {
       currentPath={PAGE_PATH}
       eyebrow="Late-Night Friendly · <= 90 Min"
       h1="Great Movies Under 90 Minutes"
-      intro="When it is already past 10 PM, committing to a 150-minute epic feels exhausting. Every pick below delivers a complete, punchy watch in roughly 90 minutes or less so you know exactly when credits roll."
+      intro="When it is already past 10 PM, committing to a 150-minute epic feels exhausting. Every pick below delivers a complete, punchy watch in roughly 90 minutes or less so you can finish before midnight."
       sections={sections}
       quickVibePrompt="Tight movie under 90 minutes for tonight"
       quickVibeLabel="Find a 90-Min Match for My Mood"
       ctaHeading="Need a personalized 90-minute pick?"
-      ctaDescription="Launch FilmRecommender with your strict runtime cap pre-filled and get a tailored 3-pick match with live bedtime finish-time estimates."
+      ctaDescription="Launch FilmRecommender with your strict runtime cap pre-filled and get a tailored 3-pick match with verified short runtimes and streaming links."
       faqs={[
         {
           question: "How does FilmRecommender verify movie runtimes?",
