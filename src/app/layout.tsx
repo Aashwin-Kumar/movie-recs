@@ -20,9 +20,9 @@ const enableGtm = shouldEnableGtm({
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   applicationName: "Film Recommender",
-  title: "Film Recommender | Movie Recommendations & Suggestions",
+  title: "Film Recommender — Pick Your Movie in 15 Seconds (Free AI)",
   description:
-    "Get good movie recommendations and personalized movie suggestions for Netflix or Prime Video by mood, decade, or AI vibe. Free, no signup.",
+    "Stop scrolling Netflix & Prime for 40 minutes. Tell our AI your mood for 3 verified movie picks with trailers, streaming & finish times. Free, no signup.",
   keywords: [
     "film recommender",
     "movies recommender",
@@ -40,16 +40,15 @@ export const metadata: Metadata = {
   manifest: "/site.webmanifest",
   icons: {
     icon: [
-      { url: "/favicon.svg?v=3", type: "image/svg+xml" },
-      { url: "/favicon.ico?v=3", sizes: "16x16 32x32 48x48" },
-      { url: "/favicon-16x16.png?v=3", sizes: "16x16", type: "image/png" },
-      { url: "/favicon-32x32.png?v=3", sizes: "32x32", type: "image/png" },
-      { url: "/favicon-48x48.png?v=3", sizes: "48x48", type: "image/png" },
-      { url: "/web-app-manifest-192x192.png?v=3", sizes: "192x192", type: "image/png" },
+      { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+      { url: "/favicon-48x48.png", sizes: "48x48", type: "image/png" },
+      { url: "/favicon-96x96.png", sizes: "96x96", type: "image/png" },
+      { url: "/web-app-manifest-192x192.png", sizes: "192x192", type: "image/png" },
+      { url: "/favicon.svg", type: "image/svg+xml" },
     ],
-    shortcut: ["/favicon.ico?v=3"],
+    shortcut: ["/favicon.ico"],
     apple: [
-      { url: "/apple-touch-icon.png?v=3", sizes: "180x180", type: "image/png" },
+      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
     ],
   },
   verification: {
@@ -114,14 +113,14 @@ export default function RootLayout({
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..700&display=swap"
         />
-      </head>
-      <body className="paper-canvas antialiased selection:bg-[#D0FF00] selection:text-[#111111]">
-        {enableGtm && gtmId && <GoogleTagManagerNoScript gtmId={gtmId} />}
-        {enableGtm && gtmId && <GoogleTagManagerScript gtmId={gtmId} />}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(siteIdentitySchema) }}
         />
+      </head>
+      <body className="paper-canvas antialiased selection:bg-[#D0FF00] selection:text-[#111111]">
+        {enableGtm && gtmId && <GoogleTagManagerNoScript gtmId={gtmId} />}
+        {enableGtm && gtmId && <GoogleTagManagerScript gtmId={gtmId} />}
         {children}
       </body>
     </html>

@@ -9,26 +9,26 @@ import {
 } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "Film Recommender | Movie Recommendations & Suggestions",
+  title: "Film Recommender — Pick Your Movie in 15 Seconds (Free AI)",
   description:
-    "Get good movie recommendations and personalized movie suggestions for Netflix or Prime Video by mood, decade, or AI vibe. Free, no signup.",
+    "Stop scrolling Netflix & Prime for 40 minutes. Tell our AI your mood for 3 verified movie picks with trailers, streaming & finish times. Free, no signup.",
   alternates: {
     canonical: buildCanonicalUrl("/"),
   },
   openGraph: {
     siteName: "Film Recommender",
-    title: "Film Recommender | Movie Recommendations & Suggestions",
+    title: "Film Recommender — Pick Your Movie in 15 Seconds (Free AI)",
     description:
-      "Get good movie recommendations and personalized movie suggestions for Netflix or Prime Video by mood, decade, or AI vibe. Free, no signup.",
+      "Stop scrolling Netflix & Prime for 40 minutes. Tell our AI your mood for 3 verified movie picks with trailers, streaming & finish times. Free, no signup.",
     url: buildCanonicalUrl("/"),
     type: "website",
     images: [DEFAULT_OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Film Recommender | Movie Recommendations & Suggestions",
+    title: "Film Recommender — Pick Your Movie in 15 Seconds (Free AI)",
     description:
-      "Get good movie recommendations and personalized movie suggestions for Netflix or Prime Video by mood, decade, or AI vibe. Free, no signup.",
+      "Stop scrolling Netflix & Prime for 40 minutes. Tell our AI your mood for 3 verified movie picks with trailers, streaming & finish times. Free, no signup.",
     images: [DEFAULT_OG_IMAGE.url],
   },
 };

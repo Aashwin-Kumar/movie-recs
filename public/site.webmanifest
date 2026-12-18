@@ -1,12 +1,18 @@
 {
-  "name": "FilmRecommender",
-  "short_name": "FilmRecommender",
-  "description": "Get free personalised movie suggestions and recommendations based on your mood, genres, and viewing preferences.",
+  "name": "Film Recommender",
+  "short_name": "Film Recommender",
+  "description": "Stop scrolling Netflix & Prime for 40 minutes. Tell our AI your mood for 3 verified movie picks with trailers, streaming & finish times. Free, no signup.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FAFBF7",
   "theme_color": "#111111",
   "icons": [
+    {
+      "src": "/favicon-96x96.png",
+      "sizes": "96x96",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "/web-app-manifest-192x192.png",
       "sizes": "192x192",
@@ -22,7 +28,8 @@
     {
       "src": "/favicon.svg",
       "sizes": "any",
-      "type": "image/svg+xml"
+      "type": "image/svg+xml",
+      "purpose": "any"
     }
   ]
 }
