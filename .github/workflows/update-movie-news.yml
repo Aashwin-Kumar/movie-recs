@@ -1,0 +1,36 @@
+name: Update Daily Movie News Facts
+
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-news:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Fetch daily movie news headlines
+        run: node scripts/fetch-movie-news.mjs
+
+      - name: Commit and push updated news-facts.json if changed
+        run: |
+          if git diff --quiet public/news-facts.json; then
+            echo "No changes to public/news-facts.json"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/news-facts.json
+          git commit -m "chore: update daily movie news facts"
+          git push
